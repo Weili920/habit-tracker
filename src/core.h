@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace core {
@@ -277,14 +278,49 @@ inline std::string SaveData(const Data& d) {
 }
 
 // ---------- settings.txt ----------
+// The page's look options (what each card shows, sizes, theme...): key=value pairs the page
+// defines and checks; kept here as they come, sorted by key. Only "theme" means something here.
+using Look = std::vector<std::pair<std::string, std::string>>;
+constexpr size_t kMaxLook = 32;
+
 struct Settings {
   std::string lang = "auto";  // auto (Windows' preferred language), en or zh-TW
   bool remind = true;         // the daily reminder
   int remindAt = 21 * 60;     // its time, minutes after midnight
   bool trayTipShown = false;  // the "still running in the tray" notification was shown once
+  Look look;
 };
 
 inline bool IsLang(std::string_view v) { return v == "auto" || v == "en" || v == "zh-TW"; }
+
+// A look key or value: 1 to 16 ASCII letters and digits.
+inline bool IsLookWord(std::string_view s) {
+  if (s.empty() || s.size() > 16) return false;
+  for (const char c : s)
+    if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9'))) return false;
+  return true;
+}
+
+inline void SetLook(Look& l, std::string_view k, std::string_view v) {
+  const auto it = std::lower_bound(l.begin(), l.end(), k,
+                                   [](const auto& e, std::string_view key) { return std::string_view(e.first) < key; });
+  if (it != l.end() && it->first == k) it->second = v;
+  else l.insert(it, {std::string(k), std::string(v)});
+}
+
+// A look option's value; empty if it isn't set.
+inline std::string_view LookOf(const Look& l, std::string_view k) {
+  for (const auto& e : l)
+    if (e.first == k) return e.second;
+  return {};
+}
+
+// Whether the page's colors are light: look theme "light", or "auto" while Windows' apps are
+// light; "dark" (the default) otherwise. The page decides the same way.
+inline bool LightTheme(const Settings& s, bool windowsLight) {
+  const std::string_view t = LookOf(s.look, "theme");
+  return t == "light" || (t == "auto" && windowsLight);
+}
 
 // key=value lines; unknown keys and bad values are skipped (the default stays).
 inline Settings LoadSettings(std::string_view text) {
@@ -300,13 +336,20 @@ inline Settings LoadSettings(std::string_view text) {
     if (k == "remind" && (v == "0" || v == "1")) s.remind = v == "1";
     if (k == "remindAt") ParseTime(v, s.remindAt);
     if (k == "trayTip" && (v == "0" || v == "1")) s.trayTipShown = v == "1";
+    if (k.starts_with("look.")) {  // look.<key>=<value>
+      k.remove_prefix(5);
+      if (IsLookWord(k) && IsLookWord(v) && (s.look.size() < kMaxLook || !LookOf(s.look, k).empty()))
+        SetLook(s.look, k, v);
+    }
   }
   return s;
 }
 
 inline std::string SaveSettings(const Settings& s) {
-  return "lang=" + s.lang + "\nremind=" + (s.remind ? "1" : "0") + "\nremindAt=" + FormatTime(s.remindAt) +
-         "\ntrayTip=" + (s.trayTipShown ? "1" : "0") + "\n";
+  std::string o = "lang=" + s.lang + "\nremind=" + (s.remind ? "1" : "0") + "\nremindAt=" + FormatTime(s.remindAt) +
+                  "\ntrayTip=" + (s.trayTipShown ? "1" : "0") + "\n";
+  for (const auto& [k, v] : s.look) o += "look." + k + '=' + v + '\n';
+  return o;
 }
 
 // ---------- the page's messages ----------
@@ -365,10 +408,27 @@ inline bool ApplyEdit(Data& d, std::string_view m, int today) {
   return false;
 }
 
-// The settings the page changes: lang:<auto|en|zh-TW>, remind:<1|0>,<HH:MM>. True if `s` changed.
+// The settings the page changes: lang:<auto|en|zh-TW>, remind:<1|0>,<HH:MM>,
+// look:<key>=<value>,<key>=<value>... (all or none of them), look: (every look option back to
+// the page's default). True if `s` changed.
 inline bool ApplySetting(Settings& s, std::string_view m) {
   std::string_view verb, args, a, b;
   if (!Cut(m, ':', verb, args)) return false;
+  if (verb == "look") {
+    Look next;
+    if (!args.empty()) {
+      next = s.look;
+      for (bool more = true; more;) {
+        std::string_view pair = args, k, v;
+        more = Cut(args, ',', pair, args);
+        if (!Cut(pair, '=', k, v) || !IsLookWord(k) || !IsLookWord(v)) return false;
+        SetLook(next, k, v);
+      }
+    }
+    if (next.size() > kMaxLook || next == s.look) return false;
+    s.look = std::move(next);
+    return true;
+  }
   if (verb == "lang") {
     if (!IsLang(args) || args == s.lang) return false;
     s.lang = args;
@@ -396,6 +456,7 @@ struct View {  // what StateJson takes besides the habits and settings
   std::string_view version;
   std::string_view uiLang;  // the language the page speaks: en or zh-TW (lang "auto" resolved)
   bool autostart;
+  bool light = false;       // LightTheme: the page's colors (theme "auto" resolved)
 };
 
 inline std::string StateJson(const Data& d, const Settings& s, const View& v) {
@@ -406,7 +467,15 @@ inline std::string StateJson(const Data& d, const Settings& s, const View& v) {
   o += ",\"uiLang\":";
   Json(o, v.uiLang);
   o += std::string(",\"remind\":") + (s.remind ? "true" : "false") + ",\"remindAt\":\"" + FormatTime(s.remindAt) +
-       "\",\"autostart\":" + (v.autostart ? "true" : "false") + ",\"habits\":[";
+       "\",\"autostart\":" + (v.autostart ? "true" : "false") + ",\"uiTheme\":\"" + (v.light ? "light" : "dark") +
+       "\",\"look\":{";
+  for (size_t i = 0; i < s.look.size(); i++) {
+    if (i) o += ',';
+    Json(o, s.look[i].first);
+    o += ':';
+    Json(o, s.look[i].second);
+  }
+  o += "},\"habits\":[";
   for (size_t i = 0; i < d.habits.size(); i++) {
     const Habit& h = d.habits[i];
     o += i ? ",{\"id\":" : "{\"id\":";

@@ -4,13 +4,16 @@ Check off your daily habits and watch the streaks grow, on a GitHub-style heatma
 Windows tray, where one click checks off today. The interface is in English or Traditional Chinese:
 it follows the top of your Windows preferred languages, or the one you pick in Settings.
 
-- **One exe, nothing installed.** About 300 KB, using the WebView2 that ships with Windows 11.
+- **One exe, nothing installed.** About 330 KB, using the WebView2 that ships with Windows 11.
 - **Check off from the tray.** Click the tray icon for a menu of your habits, ticked when done
   today; choose one to check it off without opening the window. The icon turns from grey to green
   once every habit is done for the day.
 - **Streaks and a heatmap.** Each habit shows its current and longest streak, its total, and the
   past year day by day. An overview shades each day by how many habits you did.
 - **Fix the past.** Forgot to check off yesterday? Click that day on the heatmap.
+- **Make it yours.** Full, Week or Compact in one click, or pick each part: the heatmap, the last
+  7 days or nothing, which numbers show, the range, day size and shape, spacing, and a dark or
+  light theme. See [docs/PLAN.md](docs/PLAN.md#appearance-header-button-with-sliders).
 - **A daily reminder.** At the time you choose, a notification lists what is still left today.
 - **Your data stays here.** Nothing goes online; the habits are a small text file on your computer.
 

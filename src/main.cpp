@@ -31,7 +31,9 @@ namespace {
 
 constexpr wchar_t kClass[] = L"Weili920.HabitTracker";
 constexpr wchar_t kMutex[] = L"Local\\Weili920.HabitTracker";
-constexpr COLORREF kBg = RGB(13, 17, 23);  // the page's --bg: no white flash while it loads
+// The page's --bg in each theme: the window and the WebView2 take it, so nothing flashes white
+// while the page loads.
+constexpr COLORREF kBgDark = RGB(13, 17, 23), kBgLight = RGB(246, 248, 250);
 constexpr int kUiResource = 2;             // res/app.rc
 constexpr int kTodoIcon = 3;               // res/app.rc: the tray icon while something is left today
 // Client sizes in CSS pixels: on first opening, and the smallest the page lays out well in.
@@ -79,6 +81,7 @@ core::Data g_data;
 core::Settings g_cfg;
 int g_today = 0;           // core::DayNumber of the local date, as of the last Tick
 int g_remindedDay = -1;    // the day the reminder was last shown (or skipped)
+bool g_light = false;      // core::LightTheme, as of the last ApplyTheme
 
 ComPtr<ICoreWebView2Environment> g_env;
 ComPtr<ICoreWebView2Controller> g_ctl;
@@ -107,6 +110,30 @@ const Words& WindowsWords() {
   const auto has = [&](const wchar_t* part) { return top.find(part) != std::wstring::npos; };
   const bool zh = top.rfind(L"zh", 0) == 0 && (top.size() == 2 || top[2] == L'-');
   return zh && !has(L"Hans") && (has(L"Hant") || has(L"-TW") || has(L"-HK") || has(L"-MO")) ? kChinese : kEnglish;
+}
+
+// Windows' app mode (Settings › Personalization › Colors): light unless it says dark.
+bool WindowsLight() {
+  DWORD v = 1, size = sizeof v;
+  RegGetValueW(HKEY_CURRENT_USER, L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+               L"AppsUseLightTheme", RRF_RT_REG_DWORD, nullptr, &v, &size);
+  return v != 0;
+}
+
+COLORREF Bg() { return g_light ? kBgLight : kBgDark; }
+
+// The window in the page's theme: its title bar, its background and the WebView2's.
+void ApplyTheme() {
+  g_light = core::LightTheme(g_cfg, WindowsLight());
+  BOOL dark = !g_light;
+  DwmSetWindowAttribute(g_hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof dark);
+  COLORREF caption = Bg();  // Windows 11: the title bar takes the page's color; ignored on Windows 10
+  DwmSetWindowAttribute(g_hwnd, 35 /* DWMWA_CAPTION_COLOR */, &caption, sizeof caption);
+  if (HBRUSH old = (HBRUSH)SetClassLongPtrW(g_hwnd, GCLP_HBRBACKGROUND, (LONG_PTR)CreateSolidBrush(Bg())))
+    DeleteObject(old);
+  ComPtr<ICoreWebView2Controller2> c2;
+  if (g_ctl && SUCCEEDED(g_ctl.As(&c2)))
+    c2->put_DefaultBackgroundColor({255, GetRValue(Bg()), GetGValue(Bg()), GetBValue(Bg())});
 }
 
 // The words for the language setting: "en", "zh-TW", or "auto" for Windows' choice.
@@ -305,7 +332,7 @@ bool SetAutostart(bool on) {
 // The tray, and the page if it is open, show the habits as they are now.
 void Push() {
   TrayUpdate();
-  if (g_view) PostJson(core::StateJson(g_data, g_cfg, {g_today, APP_VERSION, g_words->lang, Autostart()}));
+  if (g_view) PostJson(core::StateJson(g_data, g_cfg, {g_today, APP_VERSION, g_words->lang, Autostart(), g_light}));
 }
 
 // The daily reminder: what is still to do today, as a notification.
@@ -347,13 +374,14 @@ void OnPage(const std::string& m) {
   } else if (core::ApplyEdit(g_data, m, g_today)) {
     SaveHabits();
     Push();
-  } else if (m.starts_with("lang:") || m.starts_with("remind:")) {
+  } else if (m.starts_with("lang:") || m.starts_with("remind:") || m.starts_with("look:")) {
     if (!core::ApplySetting(g_cfg, m)) return;
     SaveCfg();
     g_words = &WordsFor(g_cfg.lang);
     SetWindowTextW(g_hwnd, g_words->appName);
     // A reminder moved to a time already past today starts tomorrow.
     if (m.starts_with("remind:") && MinuteOfDay() >= g_cfg.remindAt) g_remindedDay = g_today;
+    if (m.starts_with("look:")) ApplyTheme();
     Push();
   } else if (m == "autostart:1" || m == "autostart:0") {
     if (!SetAutostart(m.back() == '1')) Toast("autostartFailed");
@@ -407,7 +435,7 @@ void OnController(HRESULT hr, ICoreWebView2Controller* raw) {
     return;
   }
   ComPtr<ICoreWebView2Controller2> c2;
-  if (SUCCEEDED(g_ctl.As(&c2))) c2->put_DefaultBackgroundColor({255, GetRValue(kBg), GetGValue(kBg), GetBValue(kBg)});
+  if (SUCCEEDED(g_ctl.As(&c2))) c2->put_DefaultBackgroundColor({255, GetRValue(Bg()), GetGValue(Bg()), GetBValue(Bg())});
   ComPtr<ICoreWebView2Controller4> c4;
   if (SUCCEEDED(g_ctl.As(&c4))) c4->put_AllowExternalDrop(FALSE);  // a dropped file would replace the page
 
@@ -586,6 +614,13 @@ LRESULT CALLBACK WndProc(HWND h, UINT m, WPARAM w, LPARAM l) {
     case WM_POWERBROADCAST:
       if (w == PBT_APMRESUMEAUTOMATIC) Tick();
       return TRUE;
+    case WM_SETTINGCHANGE:  // Windows' light or dark mode changed: theme "auto" follows it
+      if (l && lstrcmpW(reinterpret_cast<const wchar_t*>(l), L"ImmersiveColorSet") == 0) {
+        const bool was = g_light;
+        ApplyTheme();
+        if (g_light != was) Push();
+      }
+      return 0;
     case WM_SIZE:
       if (g_ctl) {
         g_ctl->put_IsVisible(w != SIZE_MINIMIZED);
@@ -668,8 +703,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
   wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
   wc.hIcon = g_iconBig;
   wc.hIconSm = g_iconSmall;
-  wc.hbrBackground = CreateSolidBrush(kBg);
-  wc.lpszClassName = kClass;
+  wc.lpszClassName = kClass;  // the background brush: ApplyTheme
   RegisterClassExW(&wc);
 
   // Centered in the primary monitor's work area, shrunk to fit it.
@@ -683,10 +717,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR cmdLine, int) {
   g_hwnd = CreateWindowExW(0, kClass, g_words->appName, WS_OVERLAPPEDWINDOW, work.left + (work.right - work.left - w) / 2,
                            work.top + (work.bottom - work.top - h) / 2, w, h, nullptr, nullptr, inst, nullptr);
   if (!g_hwnd) return 1;
-  BOOL dark = TRUE;
-  DwmSetWindowAttribute(g_hwnd, 20 /* DWMWA_USE_IMMERSIVE_DARK_MODE */, &dark, sizeof dark);
-  COLORREF caption = kBg;  // Windows 11: the title bar takes the page's color; ignored on Windows 10
-  DwmSetWindowAttribute(g_hwnd, 35 /* DWMWA_CAPTION_COLOR */, &caption, sizeof caption);
+  ApplyTheme();
 
   // Where it was last closed (Windows pulls it onto a screen if that one is gone), still hidden.
   const std::string place = g_dir.empty() ? std::string() : ReadAll(g_dir + L"\\window.bin");

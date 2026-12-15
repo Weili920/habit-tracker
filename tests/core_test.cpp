@@ -134,7 +134,17 @@ void Files() {
   CHECK(core::LoadSettings(core::SaveSettings(s)).remindAt == 450);
   CHECK(core::SaveSettings(core::LoadSettings(core::SaveSettings(s))) == core::SaveSettings(s));
   s = core::LoadSettings("lang=fr\nremind=yes\nremindAt=25:00\n");
-  CHECK(s.lang == "auto" && s.remind && s.remindAt == 21 * 60 && !s.trayTipShown);
+  CHECK(s.lang == "auto" && s.remind && s.remindAt == 21 * 60 && !s.trayTipShown && s.look.empty());
+
+  // Look options: kept sorted by key, bad keys and values skipped.
+  s = core::LoadSettings("look.theme=light\nlook.history=none\nlook.bad key=1\nlook.x=a-b\nlook.=1\nlook.y=\n");
+  CHECK(s.look.size() == 2 && s.look[0].first == "history" && s.look[1].first == "theme");
+  CHECK(core::LookOf(s.look, "history") == "none" && core::LookOf(s.look, "range").empty());
+  CHECK(core::SaveSettings(s).ends_with("trayTip=0\nlook.history=none\nlook.theme=light\n"));
+  CHECK(core::LoadSettings(core::SaveSettings(s)).look == s.look);
+  std::string many;
+  for (int i = 0; i < 40; i++) many += "look.k" + std::to_string(i) + "=1\n";
+  CHECK(core::LoadSettings(many).look.size() == core::kMaxLook);
 }
 
 void Edits() {
@@ -195,6 +205,30 @@ void Edits() {
   CHECK(!core::ApplySetting(s, "remind:0,08:15"));
   CHECK(!core::ApplySetting(s, "remind:1,8:15"));
   CHECK(!core::ApplySetting(s, "set:1,2026-12-15,1"));
+
+  CHECK(!core::ApplySetting(s, "look:"));  // nothing to clear
+  CHECK(core::ApplySetting(s, "look:history=week") && core::LookOf(s.look, "history") == "week");
+  CHECK(!core::ApplySetting(s, "look:history=week"));
+  CHECK(core::ApplySetting(s, "look:history=none,overview=0,density=compact") && s.look.size() == 3);
+  CHECK(core::LookOf(s.look, "history") == "none" && s.look[0].first == "density");
+  CHECK(!core::ApplySetting(s, "look:theme=light,bad=a b"));  // all or nothing
+  CHECK(core::LookOf(s.look, "theme").empty());
+  CHECK(!core::ApplySetting(s, "look:theme"));
+  CHECK(!core::ApplySetting(s, "look:theme="));
+  CHECK(!core::ApplySetting(s, "look:theme=light,"));
+  CHECK(!core::ApplySetting(s, "look:=light"));
+  CHECK(!core::ApplySetting(s, "look:abcdefghijklmnopq=1"));  // 17 letters
+  CHECK(core::ApplySetting(s, "look:") && s.look.empty());
+  core::Settings full;
+  for (int i = 0; i < (int)core::kMaxLook; i++) CHECK(core::ApplySetting(full, "look:k" + std::to_string(i) + "=1"));
+  CHECK(!core::ApplySetting(full, "look:one=more"));
+  CHECK(core::ApplySetting(full, "look:k0=2"));  // a key it has
+
+  core::Settings t;
+  CHECK(!core::LightTheme(t, true));  // dark unless asked
+  CHECK(core::ApplySetting(t, "look:theme=light") && core::LightTheme(t, false));
+  CHECK(core::ApplySetting(t, "look:theme=auto") && core::LightTheme(t, true) && !core::LightTheme(t, false));
+  CHECK(core::ApplySetting(t, "look:theme=dark") && !core::LightTheme(t, true));
 }
 
 void Reminder() {
@@ -226,7 +260,12 @@ void State() {
   core::Settings s;
   const std::string j = core::StateJson(d, s, {today, "0.1.0", "en", true});
   CHECK(j.starts_with("{\"t\":\"state\",\"version\":\"0.1.0\",\"today\":\"2026-12-15\",\"lang\":\"auto\",\"uiLang\":\"en\""));
-  CHECK(j.find("\"remind\":true,\"remindAt\":\"21:00\",\"autostart\":true") != std::string::npos);
+  CHECK(j.find("\"remind\":true,\"remindAt\":\"21:00\",\"autostart\":true,\"uiTheme\":\"dark\",\"look\":{},\"habits\"") !=
+        std::string::npos);
+  core::ApplySetting(s, "look:theme=light,history=week");
+  CHECK(core::StateJson(d, s, {today, "0.1.0", "en", true, true})
+            .find("\"uiTheme\":\"light\",\"look\":{\"history\":\"week\",\"theme\":\"light\"},\"habits\"") !=
+        std::string::npos);
   CHECK(j.find("\"name\":\"Say \\\"hi\\\" \\\\ there\"") != std::string::npos);
   CHECK(j.find("\"streak\":2,\"best\":2,\"total\":2,\"days\":[\"2026-12-14\",\"2026-12-15\"]}]}") != std::string::npos);
   CHECK(core::StateJson({}, s, {today, "0.1.0", "zh-TW", false}).ends_with("\"habits\":[]}"));

@@ -33,13 +33,41 @@ habit's streaks and a GitHub-style heatmap of the past year. Everything stays on
   today").
 
 ### Heatmap
-- Weeks are columns with Sunday on top; the last column holds today, outlined. Up to 53 weeks,
-  fewer when the window is narrow (at least 8). Month names sit over the column where a month
-  starts; the first column gets one only if the next is 3 or more columns away. Mon, Wed and Fri
-  are labeled.
+- Weeks are columns with Sunday (or Monday, see Appearance) on top; the last column holds today,
+  outlined. Up to 53 weeks (or the shorter range chosen), fewer when the window is narrow (at
+  least 8, unless the range is shorter). Month names sit over the column where a month starts; the
+  first column gets one only if the next is 3 or more columns away. Mon, Wed and Fri are labeled.
 - A habit's done days are in its color. Hovering a day shows its date and whether it was done.
 - With 2 or more habits, an "All habits" card on top shades each day by the share of habits done
   that day (4 greens: up to a quarter, half, three quarters, all), with a Less–More legend.
+
+### Appearance (header button with sliders)
+- A panel on the right of the window; the list behind it changes as soon as an option does.
+  Clicking outside it, ✕ or Esc closes it. The options are kept in `settings.txt`.
+- Presets on top set what is shown; the one matching the options is outlined (none when they
+  match no preset). They leave the heatmap and style options alone:
+  - Full (the default): the heatmap, all three numbers, the All habits card, roomy spacing.
+  - Week: the last 7 days, streak and longest, the All habits card, roomy spacing.
+  - Compact: no days, the streak only, no All habits card, tight spacing.
+- Show:
+  - Days done: Heatmap (under each habit), Last 7 days (beside each name, today last, each day
+    under its weekday's letter; clicked like the heatmap's days), or Hidden.
+  - Numbers: Streak, Longest, In all, each on or off.
+  - All habits card on top: on or off; with Last 7 days it shows those 7 days. Never with Hidden
+    (the box is off then).
+- Heatmap (only while Days done is Heatmap; the group is dimmed otherwise):
+  - Shows up to: 1 month (5 weeks), 3 months (13), 6 months (26), 1 year (53).
+  - Weeks start on Sunday or Monday.
+  - Month and weekday names: on or off (off gives the days the room).
+- Style:
+  - Day size: Small (9 px), Medium (11 px), Large (14 px) heatmap days; the last 7 days are 14,
+    18 or 22 px.
+  - Day shape: Square or Round.
+  - Spacing: Roomy, or Tight (smaller cards, a name and its numbers on one line).
+  - Theme: Dark (the default), Light, or Same as Windows (Windows' app mode, followed when it
+    changes). The title bar, the window's background and the habits' colors follow it: each color
+    has a darker shade for the light theme.
+- Reset to default sets every option back (off while they are all at their defaults).
 
 ### Tray
 - The icon is grey while something is left today (or there are no habits) and green once every
@@ -72,8 +100,8 @@ habit's streaks and a GitHub-style heatmap of the past year. Everything stays on
 
 ### Window
 - Opens centered at 980×720 CSS px the first time, then where it was last closed (maximized too).
-  The minimum size is 640×480. Dark only. Browser behavior is off: no F5, Ctrl+F/P or zoom, no
-  DevTools, file drops are ignored, and only text fields get a context menu.
+  The minimum size is 640×480. Dark or light (see Appearance). Browser behavior is off: no F5,
+  Ctrl+F/P or zoom, no DevTools, file drops are ignored, and only text fields get a context menu.
 
 ### Files
 - `%LOCALAPPDATA%\HabitTracker`, nothing next to the exe:
@@ -82,18 +110,24 @@ habit's streaks and a GitHub-style heatmap of the past year. Everything stays on
     Reading skips lines without a valid id, repeated ids and bad dates.
   - `habits.bak`: `habits.txt` as it was before the first change of each run.
   - `settings.txt`: `key=value` lines: `lang` (auto, en, zh-TW), `remind` (1/0), `remindAt`
-    (HH:MM), `trayTip` (1 once the tray notification was shown).
+    (HH:MM), `trayTip` (1 once the tray notification was shown), and `look.<key>=<value>` for each
+    Appearance option set (sorted by key; keys and values of 1–16 letters and digits, at most 32).
+    The app keeps these as they come and reads only `look.theme`; the page's `LOOK` lists the
+    options and values, and puts the default in for one missing or unknown.
   - `window.bin` (the window's place) and `EBWebView\` (WebView2's cache).
 
 ### Page ↔ app messages
 - Page to app (strings): `ready`; `set:<id>,<YYYY-MM-DD>,<1|0>` (done or not that day);
   `add:<color>,<name>`; `edit:<id>,<color>,<name>`; `move:<id>,<to>` (to place `to`, 0 the top;
   the habits in between close up); `delete:<id>`;
-  `lang:<auto|en|zh-TW>`; `remind:<1|0>,<HH:MM>`; `autostart:<1|0>`; `folder`. A name is last, so
-  it may hold commas. Habit edits are `core::ApplyEdit`, settings `core::ApplySetting`.
+  `lang:<auto|en|zh-TW>`; `remind:<1|0>,<HH:MM>`; `look:<key>=<value>,<key>=<value>...` (set
+  together, or none if one is bad); `look:` (every look option back to its default);
+  `autostart:<1|0>`; `folder`. A name is last, so it may hold commas. Habit edits are
+  `core::ApplyEdit`, settings `core::ApplySetting`.
 - App to page (JSON, field `t`):
   - `state` (after `ready` and every change, from the page, the tray or a new day): `version`,
     `today` (YYYY-MM-DD), `lang` (the setting), `uiLang` (en or zh-TW, auto resolved), `remind`,
-    `remindAt`, `autostart`, and `habits`: each `id`, `color`, `name`, `streak`, `best`, `total`
+    `remindAt`, `autostart`, `uiTheme` (dark or light, theme auto resolved), `look` (an object of
+    the look options set), and `habits`: each `id`, `color`, `name`, `streak`, `best`, `total`
     and `days` (YYYY-MM-DD, ascending). Streaks are computed in `core.h`, not the page.
   - `toast` with `key`: a word of the page's (`autostartFailed`, `saveFailed`).

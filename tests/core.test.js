@@ -62,6 +62,12 @@ test('words with numbers in them', () => {
 });
 test('the color names match the colors', () => {
   for (const lang of Object.keys(WORDS)) assert.equal(WORDS[lang].colors.length, get('COLORS').length, lang);
+  assert.equal(get('COLORS_LIGHT').length, get('COLORS').length);
+});
+test('every word the markup names is there', () => {
+  const keys = [...html.matchAll(/data-(?:t|ph|title)="(\w+)"/g)].map(m => m[1]);
+  assert.ok(keys.length > 40);
+  for (const k of keys) assert.ok(Object.hasOwn(WORDS.en, k), k);
 });
 
 const dayOf = get('dayOf'), isoOf = get('isoOf'), ymdOf = get('ymdOf'), weekdayOf = get('weekdayOf');
@@ -103,6 +109,17 @@ test('the heatmap frame ends with the week of today and starts on a Sunday', () 
   const sun = dayOf('2026-12-20');
   assert.equal(heatFrame(sun, 1).start, sun);
 });
+test('weeks can start on Monday', () => {
+  const today = dayOf('2026-12-15');  // a Tuesday
+  for (const weeks of [8, 53]) {
+    const f = heatFrame(today, weeks, 1);
+    assert.equal(weekdayOf(f.start), 1, `${weeks}`);
+    assert.equal(Math.floor((today - f.start) / 7), weeks - 1, `${weeks}`);
+  }
+  assert.equal(heatFrame(today, 1, 1).start, dayOf('2026-12-14'));
+  assert.equal(heatFrame(dayOf('2026-12-20'), 1, 1).start, dayOf('2026-12-14'));  // a Sunday ends the week
+  assert.equal(heatFrame(dayOf('2026-12-21'), 1, 1).start, dayOf('2026-12-21'));
+});
 test('month names go where the top day\'s month changes', () => {
   const f = heatFrame(dayOf('2026-12-15'), 53);
   // From Sunday 2025-12-14: Dec at col 0, Jan at col 3 (2026-01-04), 3 columns away: both stay.
@@ -119,6 +136,68 @@ test('weeks that fit', () => {
   assert.equal(weeksFor(738), 52);
   assert.equal(weeksFor(5000), 53);
   assert.equal(weeksFor(10), 8);
+  assert.equal(weeksFor(100, 9, 2), 9);  // (100 + 2) / 11
+});
+
+const LOOK = get('LOOK'), PRESETS = get('PRESETS'), lookOf = get('lookOf'), presetOf = get('presetOf');
+const isDefaultLook = get('isDefaultLook'), lookMessage = get('lookMessage'), themeOf = get('themeOf');
+const metrics = get('metrics'), heatWeeks = get('heatWeeks');
+test('look options are words core.h keeps', () => {
+  for (const [k, values] of Object.entries(LOOK)) {
+    assert.match(k, /^[A-Za-z0-9]{1,16}$/);
+    for (const v of values) assert.match(v, /^[A-Za-z0-9]{1,16}$/, k);
+    assert.equal(new Set(values).size, values.length, k);
+  }
+  for (const [p, set] of Object.entries(PRESETS)) {
+    for (const [k, v] of Object.entries(set)) assert.ok(LOOK[k].includes(v), `${p}.${k}`);
+  }
+});
+test('the panel\'s controls are the look options', () => {
+  for (const m of html.matchAll(/<div class="seg" data-look="(\w+)">([\s\S]*?)<\/div>/g)) {
+    const values = [...m[2].matchAll(/data-v="(\w+)"/g)].map(v => v[1]);
+    same([...values].sort(), [...LOOK[m[1]]].sort(), m[1]);
+  }
+  for (const m of html.matchAll(/type="checkbox" data-look="(\w+)"/g)) same(LOOK[m[1]], ['1', '0'], m[1]);
+  same([...html.matchAll(/data-preset="(\w+)"/g)].map(m => m[1]), Object.keys(PRESETS));
+});
+test('missing or unknown options are the defaults', () => {
+  const d = lookOf({});
+  same(lookOf(undefined), plain(d));
+  assert.equal(d.history, 'year');
+  assert.equal(d.theme, 'dark');
+  assert.equal(d.range, '53');
+  assert.ok(isDefaultLook(d));
+  const l = lookOf({ history: 'none', range: '13', theme: 'purple', cellSize: 'constructor', extra: '1' });
+  assert.equal(l.history, 'none');
+  assert.equal(l.range, '13');
+  assert.equal(l.theme, 'dark');
+  assert.equal(l.cellSize, 'm');
+  assert.equal(l.extra, undefined);
+  assert.ok(!isDefaultLook(l));
+});
+test('presets', () => {
+  assert.equal(presetOf(lookOf({})), 'full');
+  for (const p of Object.keys(PRESETS)) assert.equal(presetOf(lookOf(PRESETS[p])), p);
+  assert.equal(presetOf(lookOf({ ...PRESETS.compact, theme: 'light', range: '5' })), 'compact');  // style isn't part of it
+  assert.equal(presetOf(lookOf({ ...PRESETS.compact, best: '1' })), '');
+});
+test('look messages and the theme', () => {
+  assert.equal(lookMessage({ history: 'none', overview: '0' }), 'look:history=none,overview=0');
+  assert.equal(themeOf(lookOf({ theme: 'light' }), 'dark'), 'light');
+  assert.equal(themeOf(lookOf({ theme: 'dark' }), 'light'), 'dark');
+  assert.equal(themeOf(lookOf({ theme: 'auto' }), 'light'), 'light');
+  assert.equal(themeOf(lookOf({ theme: 'auto' }), undefined), 'dark');
+});
+test('sizes and the heatmap\'s weeks', () => {
+  same(metrics(lookOf({})), { cell: 11, gap: 3, day7: 18, padX: 16, names: 34 });
+  same(metrics(lookOf({ cellSize: 'l', density: 'tight', labels: '0' })), { cell: 14, gap: 3, day7: 22, padX: 12, names: 0 });
+  // 48 of the list's padding, 34 of a card's, 34 of weekday names: 739 left is 53 weeks.
+  assert.equal(heatWeeks(lookOf({}), 116 + 739), 53);
+  assert.equal(heatWeeks(lookOf({}), 116 + 738), 52);
+  assert.equal(heatWeeks(lookOf({ range: '13' }), 880), 13);
+  assert.equal(heatWeeks(lookOf({ range: '5' }), 200), 5);  // less than MIN_WEEKS
+  assert.equal(heatWeeks(lookOf({ labels: '0', density: 'tight' }), 74 + 739), 53);
+  assert.equal(heatWeeks(lookOf({ cellSize: 'l' }), 116 + 17 * 26 - 3), 26);
 });
 
 const level = get('level'), cleanName = get('cleanName'), nextColor = get('nextColor');

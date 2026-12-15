@@ -5,16 +5,45 @@
 <title>Habit Tracker</title>
 <style>
 :root {
-  --bg: #0d1117;       /* main.cpp kBg */
+  --bg: #0d1117;       /* main.cpp kBgDark */
   --card: #151b23;
-  --raised: #1c232c;
+  --raised: #1c232c;   /* buttons, menus */
+  --hover: #262e38;
   --line: #2a313c;
-  --empty: #232a33;    /* a heatmap day not done */
+  --line-strong: #3d444d;
+  --empty: #232a33;    /* a day not done */
   --text: #e6edf3;
   --muted: #8d96a0;
-  --cell: 11px;        /* a heatmap day (CELL in the script) */
-  --gap: 3px;          /* between days (GAP in the script) */
+  --focus: #58a6ff;
+  --danger-text: #ff7b72;
+  --on-c: var(--bg);   /* the tick on a habit's color */
+  --tip-bg: #262e38; --tip-line: #3a424e; --tip-text: var(--text); --tip-muted: var(--muted);
+  --shadow: rgba(1, 4, 9, .6);
+  --scroll: #30363d; --scroll-hover: #3d444d;
+  --l1: #0e4429; --l2: #006d32; --l3: #26a641; --l4: #39d353;  /* the overview's shades */
+  --cell: 11px;        /* a heatmap day, --gap between days, --day7 a day of the last 7: applyLook() */
+  --gap: 3px;
+  --day7: 18px;
   color-scheme: dark;
+}
+html.light {
+  --bg: #f6f8fa;       /* main.cpp kBgLight */
+  --card: #ffffff;
+  --raised: #ffffff;
+  --hover: #eef1f4;
+  --line: #d0d7de;
+  --line-strong: #afb8c1;
+  --empty: #ebedf0;
+  --text: #1f2328;
+  --muted: #59636e;
+  --focus: #0969da;
+  --danger-text: #cf222e;
+  --on-c: #ffffff;
+  --tip-bg: #24292f; --tip-line: #24292f; --tip-text: #ffffff; --tip-muted: #c8ced5;
+  --shadow: rgba(31, 35, 40, .15);
+  --scroll: #d0d7de; --scroll-hover: #afb8c1;
+  --l1: #9be9a8; --l2: #40c463; --l3: #30a14e; --l4: #216e39;
+  color-scheme: light;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
@@ -23,10 +52,10 @@ body {
   font: 14px/1.45 "Segoe UI", "Microsoft JhengHei UI", "Microsoft JhengHei", sans-serif;
 }
 button, input, select { font: inherit; color: inherit; }
-:focus-visible { outline: 2px solid #58a6ff; outline-offset: 2px; }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 ::-webkit-scrollbar { width: 12px; }
-::-webkit-scrollbar-thumb { background: #30363d; border: 3px solid var(--bg); border-radius: 6px; }
-::-webkit-scrollbar-thumb:hover { background: #3d444d; }
+::-webkit-scrollbar-thumb { background: var(--scroll); border: 3px solid var(--bg); border-radius: 6px; }
+::-webkit-scrollbar-thumb:hover { background: var(--scroll-hover); }
 
 #app { height: 100%; display: flex; flex-direction: column; visibility: hidden; }
 #app.ready { visibility: visible; }
@@ -38,13 +67,13 @@ header {
 #today-label { font-size: 20px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #summary { color: var(--muted); font-size: 13px; }
 #scroller { flex: 1; overflow-y: auto; }
-#list { max-width: 880px; margin: 0 auto; padding: 0 24px 24px; }  /* heatWidth() knows these */
+#list { max-width: 880px; margin: 0 auto; padding: 0 24px 24px; }  /* fitWeeks() knows these */
 
 .btn {
   height: 32px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--line); background: var(--raised);
   cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px;
 }
-.btn:hover { background: #262e38; }
+.btn:hover { background: var(--hover); }
 .btn.primary { background: #238636; border-color: #2ea043; color: #fff; }
 .btn.primary:hover { background: #2ea043; }
 .btn.danger { background: #b62324; border-color: #da3633; color: #fff; }
@@ -55,13 +84,13 @@ header {
   width: 32px; height: 32px; flex: none; border-radius: 6px; border: 0; background: transparent; color: var(--muted);
   cursor: pointer; display: grid; place-items: center; font-size: 18px; padding: 0;
 }
-.icon-btn:hover { background: var(--raised); color: var(--text); }
+.icon-btn:hover { background: var(--hover); color: var(--text); }
 .icon-btn svg { width: 16px; height: 16px; }
 
 /* ---- cards ---- */
 .card {
   background: var(--card); border: 1px solid var(--line); border-radius: 10px;
-  padding: 14px 16px 16px; margin-bottom: 12px;                          /* heatWidth() knows these */
+  padding: 14px 16px; margin-bottom: 12px;                              /* metrics() knows the 16px */
 }
 .card-top { display: flex; align-items: center; gap: 12px; }
 .check {
@@ -69,7 +98,7 @@ header {
   color: transparent; cursor: pointer; display: grid; place-items: center; padding: 0;
 }
 .check:hover { background: color-mix(in srgb, var(--c) 20%, transparent); color: color-mix(in srgb, var(--c) 70%, transparent); }
-.check.on { background: var(--c); color: var(--bg); }
+.check.on { background: var(--c); color: var(--on-c); }
 .check svg { width: 18px; height: 18px; }
 .info { flex: 1; min-width: 0; }
 .name { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -78,8 +107,24 @@ header {
 .legend { display: flex; align-items: center; gap: var(--gap); color: var(--muted); font-size: 11px; }
 .legend span { margin: 0 3px; }
 
-/* ---- heatmap: weeks are columns, Sunday on top ---- */
-.heat { display: flex; gap: 6px; margin-top: 12px; }
+/* tight spacing: smaller cards, a name and its numbers on one line */
+.look-tight .card { padding: 8px 12px; margin-bottom: 6px; border-radius: 8px; }  /* metrics() knows the 12px */
+.look-tight .card-top { gap: 10px; }
+.look-tight .check { width: 28px; height: 28px; }
+.look-tight .check svg { width: 15px; height: 15px; }
+.look-tight .info { display: flex; align-items: baseline; column-gap: 14px; }
+.look-tight .name { flex: 0 1 auto; font-size: 14px; }
+.look-tight .stats { flex: none; flex-wrap: nowrap; }
+
+/* ---- the last 7 days, in a card's row ---- */
+.week { display: flex; gap: 5px; flex: none; }
+.wday { display: flex; flex-direction: column; align-items: center; gap: 3px; color: var(--muted); font-size: 10px; line-height: 12px; }
+.week .cell { width: var(--day7); height: var(--day7); border-radius: 4px; }
+.more-gap { width: 32px; flex: none; }  /* the overview's place for a ⋯, so its days line up with the habits' */
+
+/* ---- heatmap: weeks are columns, the week's first day on top ---- */
+.heat { display: flex; gap: 6px; margin: 12px 0 2px; }
+.look-tight .heat { margin: 8px 0 0; }
 .wd {
   width: 28px; flex: none; display: grid; grid-template-rows: 15px repeat(7, var(--cell)); row-gap: var(--gap);
   color: var(--muted); font-size: 10px; line-height: var(--cell);
@@ -96,15 +141,16 @@ header {
 .cell.today { box-shadow: 0 0 0 1px var(--card), 0 0 0 2px var(--muted); }
 .habit .cell { cursor: pointer; }
 .habit .cell:hover { box-shadow: 0 0 0 1px var(--card), 0 0 0 2px var(--text); }
-.cell.l1 { background: #0e4429; }
-.cell.l2 { background: #006d32; }
-.cell.l3 { background: #26a641; }
-.cell.l4 { background: #39d353; }
+.cell.l1 { background: var(--l1); }
+.cell.l2 { background: var(--l2); }
+.cell.l3 { background: var(--l3); }
+.cell.l4 { background: var(--l4); }
+.look-round .cell { border-radius: 50%; }
 
 /* ---- dragging a habit to another place: the others slide aside ---- */
 #list.sortable .habit { cursor: grab; }
 #list.sorting .habit { transition: transform .18s ease; }  /* SETTLE_MS in the script */
-#list.sorting .habit.lifted { position: relative; z-index: 5; transition: none; border-color: #3d444d; box-shadow: 0 12px 32px rgba(1, 4, 9, .7); }
+#list.sorting .habit.lifted { position: relative; z-index: 5; transition: none; border-color: var(--line-strong); box-shadow: 0 12px 32px var(--shadow); }
 #list.sorting .habit.lifted.settling { transition: transform .18s ease; }
 #list.sorting .cell { pointer-events: none; }
 html.grabbing, html.grabbing * { cursor: grabbing !important; }
@@ -122,32 +168,35 @@ html.grabbing, html.grabbing * { cursor: grabbing !important; }
 /* ---- popups ---- */
 #menu {
   position: fixed; z-index: 10; min-width: 160px; padding: 4px; border-radius: 8px;
-  background: var(--raised); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(1, 4, 9, .6);
+  background: var(--raised); border: 1px solid var(--line); box-shadow: 0 8px 24px var(--shadow);
 }
 #menu button {
   display: block; width: 100%; text-align: left; border: 0; background: none; padding: 6px 10px; border-radius: 5px;
   cursor: pointer;
 }
-#menu button:hover:not(:disabled) { background: #2a323d; }
+#menu button:hover:not(:disabled) { background: var(--hover); }
 #menu button:disabled { opacity: .4; cursor: default; }
-#menu .danger { color: #ff7b72; }
+#menu .danger { color: var(--danger-text); }
 #menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
 #tip {
   position: fixed; z-index: 20; pointer-events: none; padding: 5px 9px; border-radius: 6px; white-space: nowrap;
-  background: #262e38; border: 1px solid #3a424e; font-size: 12px; box-shadow: 0 4px 12px rgba(1, 4, 9, .5);
+  background: var(--tip-bg); border: 1px solid var(--tip-line); color: var(--tip-text); font-size: 12px;
+  box-shadow: 0 4px 12px var(--shadow);
 }
-#tip small { display: block; color: var(--muted); font-size: 11px; }
+#tip small { display: block; color: var(--tip-muted); font-size: 11px; }
 #toast {
   position: fixed; z-index: 30; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 8px 16px;
-  border-radius: 8px; background: #262e38; border: 1px solid #3a424e; box-shadow: 0 8px 24px rgba(1, 4, 9, .6);
+  border-radius: 8px; background: var(--tip-bg); border: 1px solid var(--tip-line); color: var(--tip-text);
+  box-shadow: 0 8px 24px var(--shadow);
 }
 
 dialog {
   width: min(420px, calc(100vw - 32px)); padding: 20px; border-radius: 12px; color: var(--text);
-  background: var(--card); border: 1px solid var(--line); box-shadow: 0 16px 48px rgba(1, 4, 9, .7);
+  background: var(--card); border: 1px solid var(--line); box-shadow: 0 16px 48px var(--shadow);
 }
 dialog::backdrop { background: rgba(1, 4, 9, .6); }
-dialog:focus-visible { outline: none; }  /* settings-dlg takes the focus itself, not its ✕ */
+html.light dialog::backdrop { background: rgba(31, 35, 40, .3); }
+dialog:focus-visible { outline: none; }  /* settings-dlg and look-dlg take the focus themselves, not their ✕ */
 dialog h3 { margin: 0 0 16px; font-size: 16px; }
 dialog p { margin: 0 0 16px; color: var(--muted); }
 .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
@@ -157,7 +206,7 @@ input[type=text], input[type=time], select {
   height: 34px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); outline: none;
 }
 input[type=text] { width: 100%; user-select: text; }
-input[type=text]:focus, input[type=time]:focus, select:focus { border-color: #58a6ff; }
+input[type=text]:focus, input[type=time]:focus, select:focus { border-color: var(--focus); }
 input[type=checkbox] { width: 16px; height: 16px; margin: 0; accent-color: #2ea043; }
 input:disabled { opacity: .5; }
 #swatches { display: flex; gap: 10px; }
@@ -165,7 +214,7 @@ input:disabled { opacity: .5; }
 .swatch input { position: absolute; opacity: 0; width: 0; height: 0; }
 .swatch span { display: block; width: 26px; height: 26px; border-radius: 50%; background: var(--c); }
 .swatch input:checked + span { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--c); }
-.swatch input:focus-visible + span { outline: 2px solid #58a6ff; outline-offset: 5px; }
+.swatch input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 5px; }
 .dlg-head { display: flex; align-items: center; justify-content: space-between; margin: -6px -6px 10px 0; }
 .dlg-head h3 { margin: 0; }
 .row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
@@ -173,6 +222,39 @@ input:disabled { opacity: .5; }
 .row small { display: block; color: var(--muted); font-size: 12px; }
 .check-label { display: flex; align-items: center; gap: 10px; cursor: pointer; }
 #version { color: var(--muted); font-size: 12px; border-top: 1px solid var(--line); padding-top: 12px; }
+
+/* ---- the Appearance panel: a sheet on the right, the list still showing what it changes ---- */
+#look-dlg {
+  width: min(360px, 100vw); max-width: 100vw; height: 100%; max-height: 100%; margin: 0 0 0 auto;
+  border-radius: 0; border-width: 0 0 0 1px; padding: 20px 20px 24px; overflow-y: auto;
+}
+#look-dlg::backdrop { background: rgba(1, 4, 9, .25); }
+html.light #look-dlg::backdrop { background: rgba(31, 35, 40, .12); }
+.presets { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.preset {
+  display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 4px 8px; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--bg); color: var(--muted); cursor: pointer; font-size: 12.5px;
+}
+.preset:hover { color: var(--text); border-color: var(--line-strong); }
+.preset.on { color: var(--text); border-color: var(--focus); box-shadow: inset 0 0 0 1px var(--focus); }
+.preset svg { display: block; width: 56px; height: 36px; }
+.pv-on { fill: var(--l3); }
+.pv-off { fill: var(--empty); }
+.pv-line { fill: var(--muted); opacity: .6; }
+.look-group { border-top: 1px solid var(--line); margin-top: 16px; padding-top: 14px; }
+.look-group[inert] { opacity: .4; }
+.look-group h4 { margin: 0 0 12px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.opt { margin-bottom: 14px; }
+.opt > span { display: block; font-size: 13px; margin-bottom: 6px; }
+.seg { display: flex; padding: 2px; border-radius: 7px; background: var(--bg); border: 1px solid var(--line); }
+.seg button {
+  flex: 1; height: 28px; padding: 0 6px; border: 0; border-radius: 5px; background: none; color: var(--muted);
+  cursor: pointer; white-space: nowrap;
+}
+.seg button:hover { color: var(--text); }
+.seg button.on { background: var(--raised); color: var(--text); box-shadow: 0 0 0 1px var(--line-strong); }
+.checks { display: flex; flex-wrap: wrap; gap: 8px 18px; }
+#look-reset { margin-top: 18px; width: 100%; justify-content: center; }
 </style>
 </head>
 <body>
@@ -183,6 +265,7 @@ input:disabled { opacity: .5; }
       <div id="summary"></div>
     </div>
     <button id="add-btn" class="btn primary"><span class="plus">+</span><span data-t="newHabit"></span></button>
+    <button id="look-btn" class="icon-btn" data-title="look"><svg viewBox="0 0 16 16"><path d="M2 4h12M2 8h12M2 12h12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><circle cx="5" cy="4" r="2" fill="currentColor"/><circle cx="11" cy="8" r="2" fill="currentColor"/><circle cx="7" cy="12" r="2" fill="currentColor"/></svg></button>
     <button id="settings-btn" class="icon-btn" data-title="settings">⚙</button>
   </header>
   <div id="scroller">
@@ -257,12 +340,80 @@ input:disabled { opacity: .5; }
   <div id="version"></div>
 </dialog>
 
+<!-- Each option: data-look names it in LOOK; a .seg's buttons hold its values (data-v), a checkbox is 1 or 0. -->
+<dialog id="look-dlg" tabindex="-1">
+  <div class="dlg-head">
+    <h3 data-t="look"></h3>
+    <button id="look-close" class="icon-btn" data-title="close">✕</button>
+  </div>
+  <div class="presets">
+    <button class="preset" data-preset="full"><span class="pv"></span><span data-t="presetFull"></span></button>
+    <button class="preset" data-preset="week"><span class="pv"></span><span data-t="presetWeek"></span></button>
+    <button class="preset" data-preset="compact"><span class="pv"></span><span data-t="presetCompact"></span></button>
+  </div>
+  <section class="look-group">
+    <h4 data-t="groupShow"></h4>
+    <div class="opt"><span data-t="optHistory"></span>
+      <div class="seg" data-look="history">
+        <button data-v="year" data-t="historyYear"></button><button data-v="week" data-t="historyWeek"></button><button data-v="none" data-t="historyNone"></button>
+      </div>
+    </div>
+    <div class="opt"><span data-t="optStats"></span>
+      <div class="checks">
+        <label class="check-label"><input type="checkbox" data-look="streak"><span data-t="statStreak"></span></label>
+        <label class="check-label"><input type="checkbox" data-look="best"><span data-t="statBest"></span></label>
+        <label class="check-label"><input type="checkbox" data-look="total"><span data-t="statTotal"></span></label>
+      </div>
+    </div>
+    <label class="check-label"><input id="overview-cb" type="checkbox" data-look="overview"><span data-t="optOverview"></span></label>
+  </section>
+  <section id="heat-opts" class="look-group">
+    <h4 data-t="groupHeat"></h4>
+    <div class="opt"><span data-t="optRange"></span>
+      <div class="seg" data-look="range">
+        <button data-v="5" data-t="range5"></button><button data-v="13" data-t="range13"></button><button data-v="26" data-t="range26"></button><button data-v="53" data-t="range53"></button>
+      </div>
+    </div>
+    <div class="opt"><span data-t="optWeekStart"></span>
+      <div class="seg" data-look="weekStart">
+        <button data-v="0" data-t="weekSun"></button><button data-v="1" data-t="weekMon"></button>
+      </div>
+    </div>
+    <label class="check-label"><input type="checkbox" data-look="labels"><span data-t="optLabels"></span></label>
+  </section>
+  <section class="look-group">
+    <h4 data-t="groupStyle"></h4>
+    <div class="opt"><span data-t="optSize"></span>
+      <div class="seg" data-look="cellSize">
+        <button data-v="s" data-t="sizeS"></button><button data-v="m" data-t="sizeM"></button><button data-v="l" data-t="sizeL"></button>
+      </div>
+    </div>
+    <div class="opt"><span data-t="optShape"></span>
+      <div class="seg" data-look="cellShape">
+        <button data-v="square" data-t="shapeSquare"></button><button data-v="round" data-t="shapeRound"></button>
+      </div>
+    </div>
+    <div class="opt"><span data-t="optDensity"></span>
+      <div class="seg" data-look="density">
+        <button data-v="roomy" data-t="densityRoomy"></button><button data-v="tight" data-t="densityTight"></button>
+      </div>
+    </div>
+    <div class="opt"><span data-t="optTheme"></span>
+      <div class="seg" data-look="theme">
+        <button data-v="dark" data-t="themeDark"></button><button data-v="light" data-t="themeLight"></button><button data-v="auto" data-t="themeAuto"></button>
+      </div>
+    </div>
+  </section>
+  <button id="look-reset" class="btn" data-t="lookReset"></button>
+</dialog>
+
 <script>
 'use strict';
 // ---------- core (pure: no DOM) ----------
 // tests/core.test.js cuts out the code between this line and the "page" one below: keep both lines.
 
 const COLORS = ['#3fb950', '#58a6ff', '#a371f7', '#f0883e', '#f778ba', '#e3b341'];  // core.h kColors
+const COLORS_LIGHT = ['#1a7f37', '#0969da', '#8250df', '#bc4c00', '#bf3989', '#9a6700'];  // the same, for the light theme
 const MAX_HABITS = 20;  // core.h kMaxHabits
 const MAX_NAME = 60;    // core.h kMaxName, in characters
 const CELL = 11, GAP = 3;  // px: a heatmap day and the space between days (the CSS's --cell, --gap)
@@ -306,9 +457,23 @@ const WORDS = {
     version: v => `Version ${v}`,
     autostartFailed: 'Couldn’t change Start with Windows', saveFailed: 'Couldn’t save your habits',
     monthShort: m => EN_MONTHS[m - 1].slice(0, 3),
-    weekdayLabels: ['', 'Mon', '', 'Wed', '', 'Fri', ''],
+    weekdayLabels: ['', 'Mon', '', 'Wed', '', 'Fri', ''],  // by weekday, Sunday first
+    weekdayNarrow: ['S', 'M', 'T', 'W', 'T', 'F', 'S'],
     longDate: (t, wd) => `${EN_DAYS[wd]}, ${EN_MONTHS[t.m - 1]} ${t.d}`,
     cellDate: (t, wd) => `${EN_DAYS[wd].slice(0, 3)}, ${EN_MONTHS[t.m - 1].slice(0, 3)} ${t.d}, ${t.y}`,
+    look: 'Appearance', lookReset: 'Reset to default',
+    presetFull: 'Full', presetWeek: 'Week', presetCompact: 'Compact',
+    groupShow: 'Show', groupHeat: 'Heatmap', groupStyle: 'Style',
+    optHistory: 'Days done', historyYear: 'Heatmap', historyWeek: 'Last 7 days', historyNone: 'Hidden',
+    optStats: 'Numbers', statStreak: 'Streak', statBest: 'Longest', statTotal: 'In all',
+    optOverview: 'All habits card on top',
+    optRange: 'Shows up to', range5: '1 month', range13: '3 months', range26: '6 months', range53: '1 year',
+    optWeekStart: 'Weeks start on', weekSun: 'Sunday', weekMon: 'Monday',
+    optLabels: 'Month and weekday names',
+    optSize: 'Day size', sizeS: 'Small', sizeM: 'Medium', sizeL: 'Large',
+    optShape: 'Day shape', shapeSquare: 'Square', shapeRound: 'Round',
+    optDensity: 'Spacing', densityRoomy: 'Roomy', densityTight: 'Tight',
+    optTheme: 'Theme', themeDark: 'Dark', themeLight: 'Light', themeAuto: 'Same as Windows',
   },
   'zh-TW': {
     appName: '習慣打卡', newHabit: '新增習慣', settings: '設定', close: '關閉', more: '更多',
@@ -338,8 +503,22 @@ const WORDS = {
     autostartFailed: '無法變更開機自動啟動', saveFailed: '無法儲存習慣資料',
     monthShort: m => `${m}月`,
     weekdayLabels: ['', '一', '', '三', '', '五', ''],
+    weekdayNarrow: [...ZH_DAYS],
     longDate: (t, wd) => `${t.m}月${t.d}日 星期${ZH_DAYS[wd]}`,
     cellDate: (t, wd) => `${t.y}年${t.m}月${t.d}日（${ZH_DAYS[wd]}）`,
+    look: '外觀', lookReset: '還原預設',
+    presetFull: '完整', presetWeek: '一週', presetCompact: '精簡',
+    groupShow: '顯示', groupHeat: '熱力圖', groupStyle: '樣式',
+    optHistory: '打卡紀錄', historyYear: '熱力圖', historyWeek: '最近 7 天', historyNone: '不顯示',
+    optStats: '統計', statStreak: '連續天數', statBest: '最長紀錄', statTotal: '總天數',
+    optOverview: '最上面的「所有習慣」總覽',
+    optRange: '顯示範圍', range5: '1 個月', range13: '3 個月', range26: '半年', range53: '1 年',
+    optWeekStart: '每週開始於', weekSun: '星期日', weekMon: '星期一',
+    optLabels: '顯示月份和星期',
+    optSize: '格子大小', sizeS: '小', sizeM: '中', sizeL: '大',
+    optShape: '格子形狀', shapeSquare: '方形', shapeRound: '圓形',
+    optDensity: '間距', densityRoomy: '寬鬆', densityTight: '緊湊',
+    optTheme: '主題', themeDark: '深色', themeLight: '淺色', themeAuto: '跟隨 Windows',
   },
 };
 
@@ -368,11 +547,12 @@ function weekdayOf(day) { return ((day + 4) % 7 + 7) % 7; }  // 0 is Sunday; day
 function longDate(day) { return tr('longDate', ymdOf(day), weekdayOf(day)); }
 function cellDate(day) { return tr('cellDate', ymdOf(day), weekdayOf(day)); }
 
-// The heatmap's frame: `weeks` columns of 7 days, Sunday on top, the last column holding today.
-// start: the top left day. months: the columns that get a month's name, where the top day's month
-// changes (the first column too, unless the next name is less than 3 columns away).
-function heatFrame(today, weeks) {
-  const start = today - weekdayOf(today) - 7 * (weeks - 1);
+// The heatmap's frame: `weeks` columns of 7 days, `weekStart` on top (0 Sunday, 1 Monday), the
+// last column holding today. start: the top left day. months: the columns that get a month's
+// name, where the top day's month changes (the first column too, unless the next name is less
+// than 3 columns away).
+function heatFrame(today, weeks, weekStart = 0) {
+  const start = today - (weekdayOf(today) - weekStart + 7) % 7 - 7 * (weeks - 1);
   const months = [];
   for (let c = 0; c < weeks; c++) {
     const m = ymdOf(start + 7 * c).m;
@@ -382,9 +562,59 @@ function heatFrame(today, weeks) {
   return { start, months };
 }
 
-// How many weeks fit in `width` px.
-function weeksFor(width) {
-  return Math.max(MIN_WEEKS, Math.min(MAX_WEEKS, Math.floor((width + GAP) / (CELL + GAP))));
+// How many weeks of `cell` px days, `gap` px apart, fit in `width` px.
+function weeksFor(width, cell = CELL, gap = GAP) {
+  return Math.max(MIN_WEEKS, Math.min(MAX_WEEKS, Math.floor((width + gap) / (cell + gap))));
+}
+
+// ---- look: the options of the Appearance panel ----
+// Each option's values, its default first. The app keeps what the page sends as it comes
+// (settings.txt look.<key>; keys and values of letters and digits); lookOf puts the default in for
+// anything missing or unknown.
+const LOOK = {
+  history: ['year', 'week', 'none'],  // under or beside each habit: the heatmap, the last 7 days, nothing
+  overview: ['1', '0'],               // the All habits card (with 2 or more habits, not with history none)
+  streak: ['1', '0'], best: ['1', '0'], total: ['1', '0'],  // the numbers by a habit's name
+  range: ['53', '26', '13', '5'],     // the heatmap's weeks at most
+  weekStart: ['0', '1'],              // the heatmap's top row: Sunday, Monday
+  labels: ['1', '0'],                 // month and weekday names by the heatmap
+  cellSize: ['m', 's', 'l'],
+  cellShape: ['square', 'round'],
+  density: ['roomy', 'tight'],
+  theme: ['dark', 'light', 'auto'],   // auto: Windows' app mode (core.h LightTheme decides it)
+};
+// What the preset buttons set; the one that matches the options is shown chosen. Full is the defaults.
+const PRESETS = {
+  full: { history: 'year', overview: '1', streak: '1', best: '1', total: '1', density: 'roomy' },
+  week: { history: 'week', overview: '1', streak: '1', best: '1', total: '0', density: 'roomy' },
+  compact: { history: 'none', overview: '0', streak: '1', best: '0', total: '0', density: 'tight' },
+};
+function lookOf(raw) {
+  const look = {};
+  for (const [k, values] of Object.entries(LOOK)) look[k] = raw && values.includes(raw[k]) ? raw[k] : values[0];
+  return look;
+}
+function presetOf(look) {
+  return Object.keys(PRESETS).find(p => Object.entries(PRESETS[p]).every(([k, v]) => look[k] === v)) || '';
+}
+function isDefaultLook(look) { return Object.entries(LOOK).every(([k, values]) => look[k] === values[0]); }
+// The message that sets these options: look:<key>=<value>,...
+function lookMessage(changes) { return `look:${Object.entries(changes).map(([k, v]) => `${k}=${v}`).join(',')}`; }
+// dark or light: as the look says, or for auto as the app found Windows (`appTheme`).
+function themeOf(look, appTheme) { return look.theme === 'auto' ? (appTheme === 'light' ? 'light' : 'dark') : look.theme; }
+
+// px: a heatmap day and the gap between days, a day of the last 7 (applyLook gives the CSS these),
+// a card's side padding, and the weekday names with their gap, 0 without them (the CSS's numbers).
+const SIZES = { s: [9, 2, 14], m: [CELL, GAP, 18], l: [14, 3, 22] };
+function metrics(look) {
+  const [cell, gap, day7] = SIZES[look.cellSize];
+  return { cell, gap, day7, padX: look.density === 'tight' ? 12 : 16, names: look.labels === '1' ? 28 + 6 : 0 };
+}
+// The weeks the heatmap shows in a list `width` px wide: as many as fit, up to the look's range.
+// The list's padding, a card's padding and border, and the weekday names take their room first.
+function heatWeeks(look, width) {
+  const m = metrics(look);
+  return Math.min(+look.range, weeksFor(width - 48 - 2 * (m.padX + 1) - m.names, m.cell, m.gap));
 }
 
 // The overview's shade of a day: 0 when nothing was done, else 1 to 4 by the share of habits done.
@@ -434,7 +664,9 @@ const DOTS_SVG = '<svg viewBox="0 0 16 16" fill="currentColor"><circle cx="3" cy
 let state = null;   // the app's last "state", each habit's days turned into a Set of day numbers
 let today = 0;
 let weeks = MAX_WEEKS;
+let look = lookOf({});  // state.look with the defaults put in
 let shownLang = '';  // the language the markup's words are in
+let shownTheme = ''; // the theme the swatches' colors are for
 let menuFor = 0;     // the habit whose ⋯ menu is open
 let editing = 0;     // the habit in the edit dialog, 0 for a new one
 let deleting = 0;
@@ -452,52 +684,96 @@ function applyLanguage() {
   for (const n of document.querySelectorAll('[data-ph]')) n.placeholder = tr(n.dataset.ph);
   for (const n of document.querySelectorAll('[data-title]')) n.title = tr(n.dataset.title);
   $('lang-auto').textContent = tr('langAuto');
-  $('swatches').innerHTML = COLORS.map((c, i) =>
-    `<label class="swatch" style="--c:${c}" title="${esc(tr('colors')[i])}"><input type="radio" name="color" value="${i}" aria-label="${esc(tr('colors')[i])}"><span></span></label>`).join('');
+  buildSwatches();
+}
+
+// A habit's color in the theme shown.
+const colorOf = i => (shownTheme === 'light' ? COLORS_LIGHT : COLORS)[i] || COLORS[0];
+function buildSwatches() {
+  $('swatches').innerHTML = COLORS.map((_, i) =>
+    `<label class="swatch" style="--c:${colorOf(i)}" title="${esc(tr('colors')[i])}"><input type="radio" name="color" value="${i}" aria-label="${esc(tr('colors')[i])}"><span></span></label>`).join('');
+}
+
+// The look's theme, sizes (metrics) and spacing, on the page.
+function applyLook() {
+  const theme = themeOf(look, state.uiTheme), m = metrics(look), root = document.documentElement;
+  root.classList.toggle('light', theme === 'light');
+  if (theme !== shownTheme) {
+    shownTheme = theme;
+    buildSwatches();
+  }
+  root.style.setProperty('--cell', `${m.cell}px`);
+  root.style.setProperty('--gap', `${m.gap}px`);
+  root.style.setProperty('--day7', `${m.day7}px`);
+  $('app').classList.toggle('look-tight', look.density === 'tight');
+  $('app').classList.toggle('look-round', look.cellShape === 'round');
 }
 
 function heatHtml(frame, cell) {
   let cells = '';
   for (let d = frame.start; d <= today; d++) cells += cell(d);
+  if (look.labels !== '1') return `<div class="heat"><div class="cells">${cells}</div></div>`;
   const months = frame.months.map(m => `<span style="grid-column:${m.col + 1}">${esc(tr('monthShort', m.month))}</span>`).join('');
-  const wd = tr('weekdayLabels').map(s => `<span>${esc(s)}</span>`).join('');
+  const names = tr('weekdayLabels');  // by weekday; the rows start at weekStart
+  const wd = names.map((_, row) => `<span>${esc(names[(row + +look.weekStart) % 7])}</span>`).join('');
   return `<div class="heat"><div class="wd"><span></span>${wd}</div><div class="hm">` +
     `<div class="months" style="grid-template-columns:repeat(${weeks},var(--cell))">${months}</div>` +
     `<div class="cells">${cells}</div></div></div>`;
 }
 
+// The last 7 days, today last, each under its weekday's letter.
+function weekHtml(cell) {
+  const names = tr('weekdayNarrow');
+  let days = '';
+  for (let d = today - 6; d <= today; d++) days += `<span class="wday">${esc(names[weekdayOf(d)])}${cell(d)}</span>`;
+  return `<div class="week">${days}</div>`;
+}
+
+function statsHtml(h) {
+  const s = (look.streak === '1' ? `<span class="streak${h.streak ? ' hot' : ''}">${esc(tr('streak', h.streak))}</span>` : '') +
+    (look.best === '1' ? `<span>${esc(tr('best', h.best))}</span>` : '') +
+    (look.total === '1' ? `<span>${esc(tr('total', h.total))}</span>` : '');
+  return s ? `<div class="stats">${s}</div>` : '';
+}
+
+// A habit: its check, name and numbers, then its days as the look has them (frame: the
+// heatmap's, null without one).
 function cardHtml(h, frame) {
   const on = h.days.has(today);
-  return `<section class="card habit" data-id="${h.id}" style="--c:${COLORS[h.color] || COLORS[0]}">` +
+  const cell = d => `<i class="cell${h.days.has(d) ? ' on' : ''}${d === today ? ' today' : ''}" data-d="${d}"></i>`;
+  return `<section class="card habit" data-id="${h.id}" style="--c:${colorOf(h.color)}">` +
     `<div class="card-top"><button class="check${on ? ' on' : ''}" title="${esc(tr(on ? 'checkOn' : 'checkOff'))}">${CHECK_SVG}</button>` +
-    `<div class="info"><div class="name">${esc(h.name || tr('unnamed'))}</div><div class="stats">` +
-    `<span class="streak${h.streak ? ' hot' : ''}">${esc(tr('streak', h.streak))}</span>` +
-    `<span>${esc(tr('best', h.best))}</span><span>${esc(tr('total', h.total))}</span></div></div>` +
+    `<div class="info"><div class="name">${esc(h.name || tr('unnamed'))}</div>${statsHtml(h)}</div>` +
+    (look.history === 'week' ? weekHtml(cell) : '') +
     `<button class="icon-btn more" title="${esc(tr('more'))}">${DOTS_SVG}</button></div>` +
-    heatHtml(frame, d => `<i class="cell${h.days.has(d) ? ' on' : ''}${d === today ? ' today' : ''}" data-d="${d}"></i>`) +
+    (frame ? heatHtml(frame, cell) : '') +
     '</section>';
 }
 
-// Every habit together, shaded by how many were done each day.
+// Every habit together, shaded by how many were done each day: a heatmap with its frame, else
+// the last 7 days.
 function overviewHtml(frame) {
-  const n = state.habits.length, counts = new Map();
-  for (const h of state.habits) for (const d of h.days) if (d >= frame.start) counts.set(d, (counts.get(d) || 0) + 1);
+  const n = state.habits.length, counts = new Map(), from = frame ? frame.start : today - 6;
+  for (const h of state.habits) for (const d of h.days) if (d >= from) counts.set(d, (counts.get(d) || 0) + 1);
+  const cell = d => `<i class="cell l${level(counts.get(d) || 0, n)}${d === today ? ' today' : ''}" data-d="${d}"></i>`;
+  const name = `<div class="info"><div class="name">${esc(tr('overview'))}</div></div>`;
+  if (!frame) return `<section class="card overview"><div class="card-top">${name}${weekHtml(cell)}<span class="more-gap"></span></div></section>`;
   const legend = [0, 1, 2, 3, 4].map(l => `<i class="cell l${l}"></i>`).join('');
-  return '<section class="card overview"><div class="card-top">' +
-    `<div class="info"><div class="name">${esc(tr('overview'))}</div></div>` +
+  return `<section class="card overview"><div class="card-top">${name}` +
     `<div class="legend"><span>${esc(tr('less'))}</span>${legend}<span>${esc(tr('moreLegend'))}</span></div></div>` +
-    heatHtml(frame, d => `<i class="cell l${level(counts.get(d) || 0, n)}${d === today ? ' today' : ''}" data-d="${d}"></i>`) +
-    '</section>';
+    heatHtml(frame, cell) + '</section>';
 }
 
 function render() {
   if (drag) return;  // the drag's end draws the list again
   press = null;      // its card is about to go
+  look = lookOf(state.look);
   if (shownLang !== state.uiLang) {
     setLanguage(state.uiLang);
     shownLang = state.uiLang;
     applyLanguage();
   }
+  applyLook();
   closeMenu();
   const habits = state.habits, total = habits.length;
   const done = habits.filter(h => h.days.has(today)).length;
@@ -506,10 +782,16 @@ function render() {
   $('add-btn').disabled = total >= MAX_HABITS;
   $('add-btn').title = total >= MAX_HABITS ? tr('maxHabits', MAX_HABITS) : '';
   $('empty').hidden = total > 0;
-  const frame = heatFrame(today, weeks);
-  $('list').innerHTML = (total >= 2 ? overviewHtml(frame) : '') + habits.map(h => cardHtml(h, frame)).join('');
+  let frame = null;
+  if (look.history === 'year') {
+    weeks = heatWeeks(look, $('list').clientWidth);
+    frame = heatFrame(today, weeks, +look.weekStart);
+  }
+  const overview = total >= 2 && look.overview === '1' && look.history !== 'none';
+  $('list').innerHTML = (overview ? overviewHtml(frame) : '') + habits.map(h => cardHtml(h, frame)).join('');
   $('list').classList.toggle('sortable', total >= 2);
   if ($('settings-dlg').open) fillSettings();
+  if ($('look-dlg').open) fillLook();
   if (hover) {  // the day under the mouse was drawn again: its tooltip follows
     const card = hover.id ? `.habit[data-id="${hover.id}"]` : '.overview';
     const cell = document.querySelector(`${card} .cell[data-d="${hover.day}"]`);
@@ -517,10 +799,6 @@ function render() {
   }
   $('app').classList.add('ready');
 }
-
-// The width the heatmap has: #list's, less its padding, a card's padding and border, and the
-// weekday labels with their gap (the CSS's numbers).
-function heatWidth() { return $('list').clientWidth - 48 - 34 - 28 - 6; }
 
 // ---- the tooltip over a heatmap day ----
 function showTip(cell) {
@@ -672,6 +950,60 @@ function fillSettings() {
   $('version').textContent = tr('version', state.version);
 }
 
+function fillLook() {
+  for (const seg of document.querySelectorAll('#look-dlg .seg')) {
+    for (const b of seg.children) {
+      const on = look[seg.dataset.look] === b.dataset.v;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on);
+    }
+  }
+  for (const cb of document.querySelectorAll('#look-dlg input[data-look]')) cb.checked = look[cb.dataset.look] === '1';
+  const preset = presetOf(look);
+  for (const b of document.querySelectorAll('.preset')) {
+    b.classList.toggle('on', b.dataset.preset === preset);
+    b.setAttribute('aria-pressed', b.dataset.preset === preset);
+  }
+  $('heat-opts').inert = look.history !== 'year';
+  $('overview-cb').disabled = look.history === 'none';
+  $('look-reset').disabled = isDefaultLook(look);
+}
+
+// Shown at once, without waiting for the app's answer (which has it too).
+function setLook(changes) {
+  state.look = { ...state.look, ...changes };
+  render();
+  send(lookMessage(changes));
+}
+
+// A small picture of a preset for its button: habit rows as the preset draws them.
+function presetSvg(preset) {
+  let s = '';
+  const rect = (x, y, w, h, c) => { s += `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1" class="pv-${c}"/>`; };
+  const dot = (x, y, r, c) => { s += `<circle cx="${x}" cy="${y}" r="${r}" class="pv-${c}"/>`; };
+  const done = (i, j) => (i * 5 + j * 3) % 7 < 4 ? 'on' : 'off';
+  if (preset === 'full') {
+    for (const y of [1, 19]) {
+      dot(3, y + 2, 2.2, 'on');
+      rect(8, y + 1, 18, 2, 'line');
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 13; j++) rect(8 + j * 3.6, y + 7 + i * 3.6, 2.6, 2.6, done(i + y, j));
+    }
+  } else if (preset === 'week') {
+    for (let k = 0; k < 4; k++) {
+      const y = 2 + k * 9;
+      dot(3.5, y + 2.5, 2.5, 'on');
+      rect(9, y + 1.5, 12 + (k % 2) * 6, 2, 'line');
+      for (let j = 0; j < 7; j++) rect(29 + j * 3.9, y + 1, 3, 3, done(k, j));
+    }
+  } else {
+    [30, 22, 36, 26, 18].forEach((w, k) => {
+      dot(3, 3.5 + k * 7, 2, k < 3 ? 'on' : 'off');
+      rect(8, 2.5 + k * 7, w, 2, 'line');
+    });
+  }
+  return `<svg viewBox="0 0 56 36" aria-hidden="true">${s}</svg>`;
+}
+
 let toastTimer = 0;
 function toast(text) {
   const t = $('toast');
@@ -736,11 +1068,8 @@ document.addEventListener('keydown', e => {
   else if (menuFor) closeMenu();
 });
 addEventListener('resize', closeMenu);
-new ResizeObserver(() => {
-  const w = weeksFor(heatWidth());
-  if (w === weeks) return;
-  weeks = w;
-  if (state) render();
+new ResizeObserver(() => {  // render() works out the weeks again
+  if (state && look.history === 'year' && heatWeeks(look, $('list').clientWidth) !== weeks) render();
 }).observe($('list'));
 
 $('m-edit').onclick = () => { const id = menuFor; closeMenu(); openEdit(id); };
@@ -779,6 +1108,27 @@ const sendRemind = () => send(`remind:${$('remind-cb').checked ? 1 : 0},${$('rem
 $('remind-cb').onchange = sendRemind;
 $('remind-time').onchange = sendRemind;
 $('folder-btn').onclick = () => send('folder');
+
+for (const b of document.querySelectorAll('.preset')) b.querySelector('.pv').innerHTML = presetSvg(b.dataset.preset);
+$('look-btn').onclick = () => {
+  fillLook();
+  $('look-dlg').showModal();
+  $('look-dlg').focus();  // not the ✕, which would show its focus ring
+};
+$('look-close').onclick = () => $('look-dlg').close();
+$('look-dlg').addEventListener('click', e => {
+  const b = e.target.closest('.seg button, .preset');
+  if (!b) return;
+  setLook(b.dataset.preset ? PRESETS[b.dataset.preset] : { [b.parentElement.dataset.look]: b.dataset.v });
+});
+$('look-dlg').addEventListener('change', e => {
+  if (e.target.dataset.look) setLook({ [e.target.dataset.look]: e.target.checked ? '1' : '0' });
+});
+$('look-reset').onclick = () => {
+  state.look = {};
+  render();
+  send('look:');
+};
 for (const d of document.querySelectorAll('dialog')) {  // a click on the backdrop closes it
   d.addEventListener('mousedown', e => {
     const r = d.getBoundingClientRect();
