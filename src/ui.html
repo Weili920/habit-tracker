@@ -1,0 +1,670 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Habit Tracker</title>
+<style>
+:root {
+  --bg: #0d1117;       /* main.cpp kBg */
+  --card: #151b23;
+  --raised: #1c232c;
+  --line: #2a313c;
+  --empty: #232a33;    /* a heatmap day not done */
+  --text: #e6edf3;
+  --muted: #8d96a0;
+  --cell: 11px;        /* a heatmap day (CELL in the script) */
+  --gap: 3px;          /* between days (GAP in the script) */
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--bg); color: var(--text); overflow: hidden; user-select: none;
+  font: 14px/1.45 "Segoe UI", "Microsoft JhengHei UI", "Microsoft JhengHei", sans-serif;
+}
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid #58a6ff; outline-offset: 2px; }
+::-webkit-scrollbar { width: 12px; }
+::-webkit-scrollbar-thumb { background: #30363d; border: 3px solid var(--bg); border-radius: 6px; }
+::-webkit-scrollbar-thumb:hover { background: #3d444d; }
+
+#app { height: 100%; display: flex; flex-direction: column; visibility: hidden; }
+#app.ready { visibility: visible; }
+header {
+  width: 100%; max-width: 880px; margin: 0 auto; padding: 20px 24px 14px;
+  display: flex; align-items: center; gap: 10px;
+}
+#heading { flex: 1; min-width: 0; }
+#today-label { font-size: 20px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#summary { color: var(--muted); font-size: 13px; }
+#scroller { flex: 1; overflow-y: auto; }
+#list { max-width: 880px; margin: 0 auto; padding: 0 24px 24px; }  /* heatWidth() knows these */
+
+.btn {
+  height: 32px; padding: 0 14px; border-radius: 6px; border: 1px solid var(--line); background: var(--raised);
+  cursor: pointer; white-space: nowrap; display: inline-flex; align-items: center; gap: 6px;
+}
+.btn:hover { background: #262e38; }
+.btn.primary { background: #238636; border-color: #2ea043; color: #fff; }
+.btn.primary:hover { background: #2ea043; }
+.btn.danger { background: #b62324; border-color: #da3633; color: #fff; }
+.btn.danger:hover { background: #da3633; }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn .plus { font-size: 18px; line-height: 1; margin-top: -2px; }
+.icon-btn {
+  width: 32px; height: 32px; flex: none; border-radius: 6px; border: 0; background: transparent; color: var(--muted);
+  cursor: pointer; display: grid; place-items: center; font-size: 18px; padding: 0;
+}
+.icon-btn:hover { background: var(--raised); color: var(--text); }
+.icon-btn svg { width: 16px; height: 16px; }
+
+/* ---- cards ---- */
+.card {
+  background: var(--card); border: 1px solid var(--line); border-radius: 10px;
+  padding: 14px 16px 16px; margin-bottom: 12px;                          /* heatWidth() knows these */
+}
+.card-top { display: flex; align-items: center; gap: 12px; }
+.check {
+  width: 34px; height: 34px; flex: none; border-radius: 50%; border: 2px solid var(--c); background: transparent;
+  color: transparent; cursor: pointer; display: grid; place-items: center; padding: 0;
+}
+.check:hover { background: color-mix(in srgb, var(--c) 20%, transparent); color: color-mix(in srgb, var(--c) 70%, transparent); }
+.check.on { background: var(--c); color: var(--bg); }
+.check svg { width: 18px; height: 18px; }
+.info { flex: 1; min-width: 0; }
+.name { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stats { color: var(--muted); font-size: 12.5px; display: flex; flex-wrap: wrap; column-gap: 14px; }
+.streak.hot { color: var(--c); font-weight: 600; }
+.legend { display: flex; align-items: center; gap: var(--gap); color: var(--muted); font-size: 11px; }
+.legend span { margin: 0 3px; }
+
+/* ---- heatmap: weeks are columns, Sunday on top ---- */
+.heat { display: flex; gap: 6px; margin-top: 12px; }
+.wd {
+  width: 28px; flex: none; display: grid; grid-template-rows: 15px repeat(7, var(--cell)); row-gap: var(--gap);
+  color: var(--muted); font-size: 10px; line-height: var(--cell);
+}
+.hm { display: flex; flex-direction: column; gap: var(--gap); min-width: 0; }
+.months { display: grid; grid-auto-columns: var(--cell); column-gap: var(--gap); height: 15px; color: var(--muted); font-size: 10px; }
+.months span { grid-row: 1; white-space: nowrap; }
+.cells {
+  display: grid; grid-template-rows: repeat(7, var(--cell)); grid-auto-flow: column; grid-auto-columns: var(--cell);
+  gap: var(--gap);
+}
+.cell { display: block; width: var(--cell); height: var(--cell); border-radius: 2px; background: var(--empty); }
+.cell.on { background: var(--c); }
+.cell.today { box-shadow: 0 0 0 1px var(--card), 0 0 0 2px var(--muted); }
+.habit .cell { cursor: pointer; }
+.habit .cell:hover { box-shadow: 0 0 0 1px var(--card), 0 0 0 2px var(--text); }
+.cell.l1 { background: #0e4429; }
+.cell.l2 { background: #006d32; }
+.cell.l3 { background: #26a641; }
+.cell.l4 { background: #39d353; }
+
+/* ---- nothing yet ---- */
+#empty { text-align: center; padding: 56px 24px; color: var(--muted); }
+#empty h2 { color: var(--text); font-size: 18px; margin: 18px 0 6px; }
+#empty p { margin: 0 auto 20px; max-width: 380px; }
+.empty-icon {
+  width: 64px; height: 64px; margin: 0 auto; border-radius: 16px; display: grid; place-items: center;
+  background: linear-gradient(160deg, #56d364, #1a8f3a); color: #fff;
+}
+.empty-icon svg { width: 34px; height: 34px; }
+
+/* ---- popups ---- */
+#menu {
+  position: fixed; z-index: 10; min-width: 160px; padding: 4px; border-radius: 8px;
+  background: var(--raised); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(1, 4, 9, .6);
+}
+#menu button {
+  display: block; width: 100%; text-align: left; border: 0; background: none; padding: 6px 10px; border-radius: 5px;
+  cursor: pointer;
+}
+#menu button:hover:not(:disabled) { background: #2a323d; }
+#menu button:disabled { opacity: .4; cursor: default; }
+#menu .danger { color: #ff7b72; }
+#menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 0; }
+#tip {
+  position: fixed; z-index: 20; pointer-events: none; padding: 5px 9px; border-radius: 6px; white-space: nowrap;
+  background: #262e38; border: 1px solid #3a424e; font-size: 12px; box-shadow: 0 4px 12px rgba(1, 4, 9, .5);
+}
+#tip small { display: block; color: var(--muted); font-size: 11px; }
+#toast {
+  position: fixed; z-index: 30; left: 50%; bottom: 24px; transform: translateX(-50%); padding: 8px 16px;
+  border-radius: 8px; background: #262e38; border: 1px solid #3a424e; box-shadow: 0 8px 24px rgba(1, 4, 9, .6);
+}
+
+dialog {
+  width: min(420px, calc(100vw - 32px)); padding: 20px; border-radius: 12px; color: var(--text);
+  background: var(--card); border: 1px solid var(--line); box-shadow: 0 16px 48px rgba(1, 4, 9, .7);
+}
+dialog::backdrop { background: rgba(1, 4, 9, .6); }
+dialog:focus-visible { outline: none; }  /* settings-dlg takes the focus itself, not its ✕ */
+dialog h3 { margin: 0 0 16px; font-size: 16px; }
+dialog p { margin: 0 0 16px; color: var(--muted); }
+.actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+.field { display: block; margin-bottom: 14px; }
+.field > span { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 6px; }
+input[type=text], input[type=time], select {
+  height: 34px; padding: 0 10px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); outline: none;
+}
+input[type=text] { width: 100%; user-select: text; }
+input[type=text]:focus, input[type=time]:focus, select:focus { border-color: #58a6ff; }
+input[type=checkbox] { width: 16px; height: 16px; margin: 0; accent-color: #2ea043; }
+input:disabled { opacity: .5; }
+#swatches { display: flex; gap: 10px; }
+.swatch { position: relative; cursor: pointer; }
+.swatch input { position: absolute; opacity: 0; width: 0; height: 0; }
+.swatch span { display: block; width: 26px; height: 26px; border-radius: 50%; background: var(--c); }
+.swatch input:checked + span { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--c); }
+.swatch input:focus-visible + span { outline: 2px solid #58a6ff; outline-offset: 5px; }
+.dlg-head { display: flex; align-items: center; justify-content: space-between; margin: -6px -6px 10px 0; }
+.dlg-head h3 { margin: 0; }
+.row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
+.row > .grow { flex: 1; min-width: 0; }
+.row small { display: block; color: var(--muted); font-size: 12px; }
+.check-label { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+#version { color: var(--muted); font-size: 12px; border-top: 1px solid var(--line); padding-top: 12px; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div id="heading">
+      <div id="today-label"></div>
+      <div id="summary"></div>
+    </div>
+    <button id="add-btn" class="btn primary"><span class="plus">+</span><span data-t="newHabit"></span></button>
+    <button id="settings-btn" class="icon-btn" data-title="settings">⚙</button>
+  </header>
+  <div id="scroller">
+    <div id="list"></div>
+    <div id="empty" hidden>
+      <div class="empty-icon"><svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      <h2 data-t="emptyTitle"></h2>
+      <p data-t="emptyText"></p>
+      <button id="empty-add" class="btn primary"><span class="plus">+</span><span data-t="newHabit"></span></button>
+    </div>
+  </div>
+</div>
+
+<div id="menu" hidden>
+  <button id="m-edit" data-t="edit"></button>
+  <button id="m-up" data-t="moveUp"></button>
+  <button id="m-down" data-t="moveDown"></button>
+  <hr>
+  <button id="m-delete" class="danger" data-t="del"></button>
+</div>
+<div id="tip" hidden></div>
+<div id="toast" hidden></div>
+
+<dialog id="edit-dlg">
+  <form id="edit-form">
+    <h3 id="edit-title"></h3>
+    <label class="field"><span data-t="nameLabel"></span>
+      <input id="name-input" type="text" maxlength="60" autocomplete="off" spellcheck="false" data-ph="namePh">
+    </label>
+    <div class="field"><span data-t="colorLabel"></span><div id="swatches" role="radiogroup"></div></div>
+    <div class="actions">
+      <button id="edit-cancel" type="button" class="btn" data-t="cancel"></button>
+      <button id="edit-ok" type="submit" class="btn primary"></button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="del-dlg">
+  <h3 id="del-title"></h3>
+  <p id="del-text"></p>
+  <div class="actions">
+    <button id="del-cancel" class="btn" data-t="cancel"></button>
+    <button id="del-ok" class="btn danger" data-t="deleteBtn"></button>
+  </div>
+</dialog>
+
+<dialog id="settings-dlg" tabindex="-1">
+  <div class="dlg-head">
+    <h3 data-t="settings"></h3>
+    <button id="settings-close" class="icon-btn" data-title="close">✕</button>
+  </div>
+  <div class="row">
+    <div class="grow" data-t="langLabel"></div>
+    <select id="lang-select">
+      <option id="lang-auto" value="auto"></option>
+      <option value="en">English</option>
+      <option value="zh-TW">繁體中文</option>
+    </select>
+  </div>
+  <div class="row">
+    <label class="check-label grow"><input id="autostart-cb" type="checkbox"><span data-t="autostart"></span></label>
+  </div>
+  <div class="row">
+    <label class="check-label grow"><input id="remind-cb" type="checkbox">
+      <span><span data-t="remind"></span><small data-t="remindHint"></small></span></label>
+    <input id="remind-time" type="time">
+  </div>
+  <div class="row">
+    <div class="grow"><span data-t="dataLabel"></span><small data-t="dataHint"></small></div>
+    <button id="folder-btn" class="btn" data-t="openFolder"></button>
+  </div>
+  <div id="version"></div>
+</dialog>
+
+<script>
+'use strict';
+// ---------- core (pure: no DOM) ----------
+// tests/core.test.js cuts out the code between this line and the "page" one below: keep both lines.
+
+const COLORS = ['#3fb950', '#58a6ff', '#a371f7', '#f0883e', '#f778ba', '#e3b341'];  // core.h kColors
+const MAX_HABITS = 20;  // core.h kMaxHabits
+const MAX_NAME = 60;    // core.h kMaxName, in characters
+const CELL = 11, GAP = 3;  // px: a heatmap day and the space between days (the CSS's --cell, --gap)
+const MIN_WEEKS = 8, MAX_WEEKS = 53;
+
+// ---- words: everything the page says, in each language it speaks ----
+// The app sends uiLang: the language setting, with "auto" resolved from Windows' preferred
+// languages. Every language has every key (tests/core.test.js checks). A function takes what goes in.
+const LANGS = { en: 'English', 'zh-TW': '繁體中文' };  // each in its own language
+const EN_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October',
+  'November', 'December'];
+const EN_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const ZH_DAYS = '日一二三四五六';
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+const WORDS = {
+  en: {
+    appName: 'Habit Tracker', newHabit: 'New habit', settings: 'Settings', close: 'Close', more: 'More',
+    noHabits: 'No habits yet',
+    summary: (done, total) => done < total ? `${done} of ${total} done today`
+      : total === 1 ? 'Done today' : `All ${total} done today`,
+    emptyTitle: 'Start a habit',
+    emptyText: 'Add something you want to do every day. Check it off here, or from the tray icon without opening this window.',
+    checkOn: 'Done today. Click to undo', checkOff: 'Check off today',
+    streak: n => n ? `${n}-day streak` : 'No streak yet',
+    best: n => `Longest: ${plural(n, 'day', 'days')}`,
+    total: n => `${plural(n, 'day', 'days')} in all`,
+    overview: 'All habits', less: 'Less', moreLegend: 'More',
+    cellDone: 'Done', cellNot: 'Not done', cellHint: 'Click to change', cellCount: (d, t) => `${d} of ${t} done`,
+    edit: 'Edit…', moveUp: 'Move up', moveDown: 'Move down', del: 'Delete…',
+    newTitle: 'New habit', editTitle: 'Edit habit', nameLabel: 'Name', namePh: 'e.g. Read 20 pages',
+    colorLabel: 'Color', colors: ['Green', 'Blue', 'Purple', 'Orange', 'Pink', 'Yellow'],
+    cancel: 'Cancel', save: 'Save', add: 'Add',
+    deleteTitle: name => `Delete “${name}”?`,
+    deleteText: n => (n ? `Its ${plural(n, 'day', 'days')} of check-ins go with it. ` : '') + 'This can’t be undone.',
+    deleteBtn: 'Delete', unnamed: '(no name)', maxHabits: n => `Up to ${n} habits`,
+    langLabel: 'Language', langAuto: 'Same as Windows',
+    autostart: 'Start with Windows, in the tray',
+    remind: 'Daily reminder',
+    remindHint: 'At this time, a notification lists the habits still left today.',
+    dataLabel: 'Your data', dataHint: 'Kept only on this computer.', openFolder: 'Open folder',
+    version: v => `Version ${v}`,
+    autostartFailed: 'Couldn’t change Start with Windows', saveFailed: 'Couldn’t save your habits',
+    monthShort: m => EN_MONTHS[m - 1].slice(0, 3),
+    weekdayLabels: ['', 'Mon', '', 'Wed', '', 'Fri', ''],
+    longDate: (t, wd) => `${EN_DAYS[wd]}, ${EN_MONTHS[t.m - 1]} ${t.d}`,
+    cellDate: (t, wd) => `${EN_DAYS[wd].slice(0, 3)}, ${EN_MONTHS[t.m - 1].slice(0, 3)} ${t.d}, ${t.y}`,
+  },
+  'zh-TW': {
+    appName: '習慣打卡', newHabit: '新增習慣', settings: '設定', close: '關閉', more: '更多',
+    noHabits: '還沒有習慣',
+    summary: (done, total) => done < total ? `今天完成 ${done}/${total}` : '今天全部完成',
+    emptyTitle: '開始一個習慣',
+    emptyText: '加上你想每天做的事。在這裡打卡，或不開視窗、直接從系統匣圖示打卡。',
+    checkOn: '今天已打卡，按一下取消', checkOff: '今天打卡',
+    streak: n => n ? `連續 ${n} 天` : '還沒有連續紀錄',
+    best: n => `最長 ${n} 天`,
+    total: n => `共 ${n} 天`,
+    overview: '所有習慣', less: '少', moreLegend: '多',
+    cellDone: '已打卡', cellNot: '沒打卡', cellHint: '按一下切換', cellCount: (d, t) => `完成 ${d}/${t}`,
+    edit: '編輯…', moveUp: '上移', moveDown: '下移', del: '刪除…',
+    newTitle: '新增習慣', editTitle: '編輯習慣', nameLabel: '名稱', namePh: '例如：讀 20 頁書',
+    colorLabel: '顏色', colors: ['綠色', '藍色', '紫色', '橘色', '粉紅色', '黃色'],
+    cancel: '取消', save: '儲存', add: '新增',
+    deleteTitle: name => `刪除「${name}」？`,
+    deleteText: n => (n ? `${n} 天的打卡紀錄會一起刪除，` : '') + '刪除後無法復原。',
+    deleteBtn: '刪除', unnamed: '（未命名）', maxHabits: n => `最多 ${n} 個習慣`,
+    langLabel: '語言', langAuto: '跟隨 Windows',
+    autostart: '開機時自動在背景啟動',
+    remind: '每日提醒',
+    remindHint: '到了這個時間，通知列出今天還沒打卡的習慣。',
+    dataLabel: '你的資料', dataHint: '只存在這台電腦。', openFolder: '開啟資料夾',
+    version: v => `版本 ${v}`,
+    autostartFailed: '無法變更開機自動啟動', saveFailed: '無法儲存習慣資料',
+    monthShort: m => `${m}月`,
+    weekdayLabels: ['', '一', '', '三', '', '五', ''],
+    longDate: (t, wd) => `${t.m}月${t.d}日 星期${ZH_DAYS[wd]}`,
+    cellDate: (t, wd) => `${t.y}年${t.m}月${t.d}日（${ZH_DAYS[wd]}）`,
+  },
+};
+
+let uiLang = 'en';
+function setLanguage(l) { uiLang = Object.hasOwn(WORDS, l) ? l : 'en'; }
+// The words for `key` in the UI language, with `args` put in.
+function tr(key, ...args) {
+  const w = WORDS[uiLang][key];
+  return typeof w === 'function' ? w(...args) : w;
+}
+
+// ---- days: numbered from 1970-01-01 (day 0), as core.h's DayNumber ----
+function dayOf(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  return m ? Math.round(Date.UTC(+m[1], m[2] - 1, +m[3]) / 864e5) : NaN;
+}
+function ymdOf(day) {
+  const d = new Date(day * 864e5);
+  return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate() };
+}
+function isoOf(day) {
+  const t = ymdOf(day);
+  return `${t.y}-${String(t.m).padStart(2, '0')}-${String(t.d).padStart(2, '0')}`;
+}
+function weekdayOf(day) { return ((day + 4) % 7 + 7) % 7; }  // 0 is Sunday; day 0 was a Thursday
+function longDate(day) { return tr('longDate', ymdOf(day), weekdayOf(day)); }
+function cellDate(day) { return tr('cellDate', ymdOf(day), weekdayOf(day)); }
+
+// The heatmap's frame: `weeks` columns of 7 days, Sunday on top, the last column holding today.
+// start: the top left day. months: the columns that get a month's name, where the top day's month
+// changes (the first column too, unless the next name is less than 3 columns away).
+function heatFrame(today, weeks) {
+  const start = today - weekdayOf(today) - 7 * (weeks - 1);
+  const months = [];
+  for (let c = 0; c < weeks; c++) {
+    const m = ymdOf(start + 7 * c).m;
+    if (c === 0 || m !== ymdOf(start + 7 * (c - 1)).m) months.push({ col: c, month: m });
+  }
+  if (months.length > 1 && months[1].col < 3) months.shift();
+  return { start, months };
+}
+
+// How many weeks fit in `width` px.
+function weeksFor(width) {
+  return Math.max(MIN_WEEKS, Math.min(MAX_WEEKS, Math.floor((width + GAP) / (CELL + GAP))));
+}
+
+// The overview's shade of a day: 0 when nothing was done, else 1 to 4 by the share of habits done.
+function level(done, total) {
+  return done > 0 && total > 0 ? Math.min(4, Math.ceil(4 * done / total)) : 0;
+}
+
+// A habit's name as core.h's CleanName keeps it: no control characters, single spaces, trimmed,
+// at most MAX_NAME characters.
+function cleanName(s) {
+  return [...String(s).replace(/[\u0000- \u007f]+/g, ' ').trim()].slice(0, MAX_NAME).join('').trimEnd();
+}
+
+// A new habit's color: the first one no habit has, or the next round when all are taken.
+function nextColor(used) {
+  for (let i = 0; i < COLORS.length; i++) if (!used.includes(i)) return i;
+  return used.length % COLORS.length;
+}
+
+// ---------- page ----------
+const $ = id => document.getElementById(id);
+const host = window.chrome && window.chrome.webview;
+const send = m => { if (host) host.postMessage(m); };
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const CHECK_SVG = '<svg viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const DOTS_SVG = '<svg viewBox="0 0 16 16" fill="currentColor"><circle cx="3" cy="8" r="1.5"/><circle cx="8" cy="8" r="1.5"/><circle cx="13" cy="8" r="1.5"/></svg>';
+
+let state = null;   // the app's last "state", each habit's days turned into a Set of day numbers
+let today = 0;
+let weeks = MAX_WEEKS;
+let shownLang = '';  // the language the markup's words are in
+let menuFor = 0;     // the habit whose ⋯ menu is open
+let editing = 0;     // the habit in the edit dialog, 0 for a new one
+let deleting = 0;
+let hover = null;    // { id, day } of the heatmap day under the mouse (id 0: the overview)
+
+const habitById = id => state.habits.find(h => h.id === id);
+
+// The words in the markup (data-t: its text, data-ph: its placeholder, data-title: its tooltip).
+function applyLanguage() {
+  document.documentElement.lang = uiLang === 'zh-TW' ? 'zh-Hant-TW' : 'en';
+  document.title = tr('appName');
+  for (const n of document.querySelectorAll('[data-t]')) n.textContent = tr(n.dataset.t);
+  for (const n of document.querySelectorAll('[data-ph]')) n.placeholder = tr(n.dataset.ph);
+  for (const n of document.querySelectorAll('[data-title]')) n.title = tr(n.dataset.title);
+  $('lang-auto').textContent = tr('langAuto');
+  $('swatches').innerHTML = COLORS.map((c, i) =>
+    `<label class="swatch" style="--c:${c}" title="${esc(tr('colors')[i])}"><input type="radio" name="color" value="${i}" aria-label="${esc(tr('colors')[i])}"><span></span></label>`).join('');
+}
+
+function heatHtml(frame, cell) {
+  let cells = '';
+  for (let d = frame.start; d <= today; d++) cells += cell(d);
+  const months = frame.months.map(m => `<span style="grid-column:${m.col + 1}">${esc(tr('monthShort', m.month))}</span>`).join('');
+  const wd = tr('weekdayLabels').map(s => `<span>${esc(s)}</span>`).join('');
+  return `<div class="heat"><div class="wd"><span></span>${wd}</div><div class="hm">` +
+    `<div class="months" style="grid-template-columns:repeat(${weeks},var(--cell))">${months}</div>` +
+    `<div class="cells">${cells}</div></div></div>`;
+}
+
+function cardHtml(h, frame) {
+  const on = h.days.has(today);
+  return `<section class="card habit" data-id="${h.id}" style="--c:${COLORS[h.color] || COLORS[0]}">` +
+    `<div class="card-top"><button class="check${on ? ' on' : ''}" title="${esc(tr(on ? 'checkOn' : 'checkOff'))}">${CHECK_SVG}</button>` +
+    `<div class="info"><div class="name">${esc(h.name || tr('unnamed'))}</div><div class="stats">` +
+    `<span class="streak${h.streak ? ' hot' : ''}">${esc(tr('streak', h.streak))}</span>` +
+    `<span>${esc(tr('best', h.best))}</span><span>${esc(tr('total', h.total))}</span></div></div>` +
+    `<button class="icon-btn more" title="${esc(tr('more'))}">${DOTS_SVG}</button></div>` +
+    heatHtml(frame, d => `<i class="cell${h.days.has(d) ? ' on' : ''}${d === today ? ' today' : ''}" data-d="${d}"></i>`) +
+    '</section>';
+}
+
+// Every habit together, shaded by how many were done each day.
+function overviewHtml(frame) {
+  const n = state.habits.length, counts = new Map();
+  for (const h of state.habits) for (const d of h.days) if (d >= frame.start) counts.set(d, (counts.get(d) || 0) + 1);
+  const legend = [0, 1, 2, 3, 4].map(l => `<i class="cell l${l}"></i>`).join('');
+  return '<section class="card overview"><div class="card-top">' +
+    `<div class="info"><div class="name">${esc(tr('overview'))}</div></div>` +
+    `<div class="legend"><span>${esc(tr('less'))}</span>${legend}<span>${esc(tr('moreLegend'))}</span></div></div>` +
+    heatHtml(frame, d => `<i class="cell l${level(counts.get(d) || 0, n)}${d === today ? ' today' : ''}" data-d="${d}"></i>`) +
+    '</section>';
+}
+
+function render() {
+  if (shownLang !== state.uiLang) {
+    setLanguage(state.uiLang);
+    shownLang = state.uiLang;
+    applyLanguage();
+  }
+  closeMenu();
+  const habits = state.habits, total = habits.length;
+  const done = habits.filter(h => h.days.has(today)).length;
+  $('today-label').textContent = longDate(today);
+  $('summary').textContent = total ? tr('summary', done, total) : tr('noHabits');
+  $('add-btn').disabled = total >= MAX_HABITS;
+  $('add-btn').title = total >= MAX_HABITS ? tr('maxHabits', MAX_HABITS) : '';
+  $('empty').hidden = total > 0;
+  const frame = heatFrame(today, weeks);
+  $('list').innerHTML = (total >= 2 ? overviewHtml(frame) : '') + habits.map(h => cardHtml(h, frame)).join('');
+  if ($('settings-dlg').open) fillSettings();
+  if (hover) {  // the day under the mouse was drawn again: its tooltip follows
+    const card = hover.id ? `.habit[data-id="${hover.id}"]` : '.overview';
+    const cell = document.querySelector(`${card} .cell[data-d="${hover.day}"]`);
+    if (cell) showTip(cell); else hideTip();
+  }
+  $('app').classList.add('ready');
+}
+
+// The width the heatmap has: #list's, less its padding, a card's padding and border, and the
+// weekday labels with their gap (the CSS's numbers).
+function heatWidth() { return $('list').clientWidth - 48 - 34 - 28 - 6; }
+
+// ---- the tooltip over a heatmap day ----
+function showTip(cell) {
+  const card = cell.closest('.card'), d = +cell.dataset.d;
+  const id = card.classList.contains('habit') ? +card.dataset.id : 0;
+  const tip = $('tip');
+  if (id) {
+    const h = habitById(id);
+    tip.innerHTML = `${esc(cellDate(d))} · ${esc(tr(h.days.has(d) ? 'cellDone' : 'cellNot'))}<small>${esc(tr('cellHint'))}</small>`;
+  } else {
+    const n = state.habits.filter(h => h.days.has(d)).length;
+    tip.innerHTML = `${esc(cellDate(d))} · ${esc(tr('cellCount', n, state.habits.length))}`;
+  }
+  tip.hidden = false;
+  const r = cell.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+  const x = Math.min(Math.max(r.left + r.width / 2 - w / 2, 6), innerWidth - w - 6);
+  const y = r.top - h - 6 >= 4 ? r.top - h - 6 : r.bottom + 6;
+  tip.style.left = `${x}px`;
+  tip.style.top = `${y}px`;
+  hover = { id, day: d };
+}
+function hideTip() {
+  $('tip').hidden = true;
+  hover = null;
+}
+
+// ---- a habit's ⋯ menu ----
+function openMenu(btn) {
+  const id = +btn.closest('.card').dataset.id;
+  if (menuFor === id) return closeMenu();
+  menuFor = id;
+  const i = state.habits.findIndex(h => h.id === id), menu = $('menu');
+  $('m-up').disabled = i === 0;
+  $('m-down').disabled = i === state.habits.length - 1;
+  menu.hidden = false;
+  const r = btn.getBoundingClientRect();
+  let top = r.bottom + 4;
+  if (top + menu.offsetHeight > innerHeight - 8) top = r.top - 4 - menu.offsetHeight;
+  menu.style.left = `${Math.max(8, r.right - menu.offsetWidth)}px`;
+  menu.style.top = `${Math.max(8, top)}px`;
+}
+function closeMenu() {
+  $('menu').hidden = true;
+  menuFor = 0;
+}
+
+// ---- dialogs ----
+function openEdit(id) {
+  editing = id;
+  const h = id ? habitById(id) : null;
+  $('edit-title').textContent = tr(id ? 'editTitle' : 'newTitle');
+  $('edit-ok').textContent = tr(id ? 'save' : 'add');
+  $('name-input').value = h ? h.name : '';
+  const color = h ? h.color : nextColor(state.habits.map(x => x.color));
+  document.querySelector(`#swatches input[value="${color}"]`).checked = true;
+  updateEditOk();
+  $('edit-dlg').showModal();
+  $('name-input').focus();
+  $('name-input').select();
+}
+function updateEditOk() { $('edit-ok').disabled = !cleanName($('name-input').value); }
+
+function openDelete(id) {
+  deleting = id;
+  const h = habitById(id);
+  $('del-title').textContent = tr('deleteTitle', h.name || tr('unnamed'));
+  $('del-text').textContent = tr('deleteText', h.total);
+  $('del-dlg').showModal();
+  $('del-cancel').focus();
+}
+
+function fillSettings() {
+  $('lang-select').value = state.lang;
+  $('autostart-cb').checked = state.autostart;
+  $('remind-cb').checked = state.remind;
+  if (document.activeElement !== $('remind-time')) $('remind-time').value = state.remindAt;
+  $('remind-time').disabled = !state.remind;
+  $('version').textContent = tr('version', state.version);
+}
+
+let toastTimer = 0;
+function toast(text) {
+  const t = $('toast');
+  t.textContent = text;
+  t.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { t.hidden = true; }, 3500);
+}
+
+// ---- events ----
+$('list').addEventListener('click', e => {
+  const card = e.target.closest('.habit');
+  if (!card) return;
+  const id = +card.dataset.id, h = habitById(id);
+  if (e.target.closest('.check')) {
+    send(`set:${id},${isoOf(today)},${h.days.has(today) ? 0 : 1}`);
+  } else if (e.target.closest('.more')) {
+    openMenu(e.target.closest('.more'));
+  } else if (e.target.classList.contains('cell')) {
+    const d = +e.target.dataset.d;
+    send(`set:${id},${isoOf(d)},${h.days.has(d) ? 0 : 1}`);
+  }
+});
+document.addEventListener('mouseover', e => {
+  if (e.target.classList && e.target.classList.contains('cell') && e.target.dataset.d) showTip(e.target);
+  else if (hover) hideTip();
+});
+$('scroller').addEventListener('scroll', () => { closeMenu(); hideTip(); });
+document.addEventListener('mousedown', e => {
+  if (menuFor && !e.target.closest('#menu, .more')) closeMenu();
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && menuFor) closeMenu();
+});
+addEventListener('resize', closeMenu);
+new ResizeObserver(() => {
+  const w = weeksFor(heatWidth());
+  if (w === weeks) return;
+  weeks = w;
+  if (state) render();
+}).observe($('list'));
+
+$('m-edit').onclick = () => { const id = menuFor; closeMenu(); openEdit(id); };
+$('m-up').onclick = () => { send(`move:${menuFor},-1`); closeMenu(); };
+$('m-down').onclick = () => { send(`move:${menuFor},1`); closeMenu(); };
+$('m-delete').onclick = () => { const id = menuFor; closeMenu(); openDelete(id); };
+
+$('add-btn').onclick = () => openEdit(0);
+$('empty-add').onclick = () => openEdit(0);
+$('name-input').addEventListener('input', updateEditOk);
+$('edit-cancel').onclick = () => $('edit-dlg').close();
+$('edit-form').addEventListener('submit', e => {
+  e.preventDefault();
+  const name = cleanName($('name-input').value);
+  if (!name) return;
+  const color = +document.querySelector('#swatches input:checked').value;
+  send(editing ? `edit:${editing},${color},${name}` : `add:${color},${name}`);
+  $('edit-dlg').close();
+});
+$('del-cancel').onclick = () => $('del-dlg').close();
+$('del-ok').onclick = () => { send(`delete:${deleting}`); $('del-dlg').close(); };
+
+$('settings-btn').onclick = () => {
+  fillSettings();
+  $('settings-dlg').showModal();
+  $('settings-dlg').focus();  // not the ✕, which would show its focus ring
+};
+$('settings-close').onclick = () => $('settings-dlg').close();
+$('lang-select').onchange = e => send(`lang:${e.target.value}`);
+$('autostart-cb').onchange = e => send(`autostart:${e.target.checked ? 1 : 0}`);
+const sendRemind = () => send(`remind:${$('remind-cb').checked ? 1 : 0},${$('remind-time').value || state.remindAt}`);
+$('remind-cb').onchange = sendRemind;
+$('remind-time').onchange = sendRemind;
+$('folder-btn').onclick = () => send('folder');
+for (const d of document.querySelectorAll('dialog')) {  // a click on the backdrop closes it
+  d.addEventListener('mousedown', e => {
+    const r = d.getBoundingClientRect();
+    if (e.target === d && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) d.close();
+  });
+}
+
+// ---- the app ----
+if (host) {
+  host.addEventListener('message', e => {
+    const m = e.data;
+    if (m.t === 'state') {
+      today = dayOf(m.today);
+      for (const h of m.habits) h.days = new Set(h.days.map(dayOf));
+      state = m;
+      render();
+    } else if (m.t === 'toast') {
+      toast(tr(m.key));
+    }
+  });
+  send('ready');
+}
+</script>
+</body>
+</html>
