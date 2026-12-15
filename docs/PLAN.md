@@ -11,32 +11,7 @@ habit's streaks and a GitHub-style heatmap of the past year. Everything stays on
 - New habit (header button, or the empty page's) opens a dialog with the name and color; Add is
   off while the name is empty. A habit's ⋯ menu has Edit… (the same dialog), Move up, Move down
   and Delete… (asks first, saying how many days of check-ins go with it).
-- With 2 or more habits, a card can be dragged to another place: press anywhere on it but its
-  buttons and heatmap days (the pointer is an open hand there) and move at least 4 px. The card
-  follows the pointer, kept between the first and last habit, and the others slide aside; past
-  another card's middle is past that card. Near the list's top or bottom edge it scrolls.
-  Releasing settles the card into its place; Esc puts it back.
 - Habits are daily: a day is done or not. Days are local dates.
-
-### Colors
-- A habit's color is any `#rrggbb`. The New habit / Edit dialog offers 50: 10 hues across (red,
-  orange, yellow, green, teal, cyan, blue, purple, pink, gray), each in 5 shades from light (top)
-  to dark. The middle row holds the six colors habits had before, the row under it their old
-  light-theme versions. Hovering one shows its name and code.
-- Under them: a dot in the color chosen and its code. Typing a code (`#rrggbb` or `#rgb`, the `#`
-  optional, either case) sets the color as soon as it is one; while it isn't, the field is
-  outlined red and Add/Save is off (Enter too). Leaving the field writes the code out in full, or
-  puts back the last good one.
-- Custom shows or hides a picker: a square (saturation across, brightness up) and a hue bar under
-  it. Press or drag on them, or focus one and use the arrow keys (1 step, 10 with Shift). A grey
-  keeps the hue the picker had. The dialog opens with the picker shown when the habit's color
-  isn't one of the 50.
-- A habit's color is only on its round button (the ring, and the fill when done), as chosen in
-  both themes; its streak and days done are in the theme's own colors (see Heatmap). The tick on
-  a done habit's button is dark or white, whichever stands out more on the color (WCAG luminance
-  over 0.19: dark).
-- A new habit takes the first middle-row color no habit has (green, blue, purple, orange, pink,
-  yellow, teal, red, cyan, gray), or the next one round when all are taken.
 
 ### Checking off
 - Each habit's round button checks off today, or takes it back.
@@ -60,34 +35,6 @@ habit's streaks and a GitHub-style heatmap of the past year. Everything stays on
   habit; the last 7 days too. Hovering a day shows its date and whether it was done.
 - With 2 or more habits, an "All habits" card on top shades each day by the share of habits done
   that day (4 greens: up to a quarter, half, three quarters, all), with a Less–More legend.
-
-### Appearance (header button with sliders)
-- A panel on the right of the window; the list behind it changes as soon as an option does.
-  Clicking outside it, ✕ or Esc closes it. The options are kept in `settings.txt`.
-- Presets on top set what is shown; the one matching the options is outlined (none when they
-  match no preset). They leave the heatmap and style options alone:
-  - Full (the default): the heatmap, all three numbers, the All habits card, roomy spacing.
-  - Week: the last 7 days, streak and longest, the All habits card, roomy spacing.
-  - Compact: no days, the streak only, no All habits card, tight spacing.
-- Show:
-  - Days done: Heatmap (under each habit), Last 7 days (beside each name, today last, each day
-    under its weekday's letter; clicked like the heatmap's days), or Hidden.
-  - Numbers: Streak, Longest, In all, each on or off.
-  - All habits card on top: on or off; with Last 7 days it shows those 7 days. Never with Hidden
-    (the box is off then).
-- Heatmap (only while Days done is Heatmap; the group is dimmed otherwise):
-  - Shows up to: 1 month (5 weeks), 3 months (13), 6 months (26), 1 year (53).
-  - Weeks start on Sunday or Monday.
-  - Month and weekday names: on or off (off gives the days the room).
-- Style:
-  - Day size: Small (9 px), Medium (11 px), Large (14 px) heatmap days; the last 7 days are 14,
-    18 or 22 px.
-  - Day shape: Square or Round.
-  - Spacing: Roomy, or Tight (smaller cards, a name and its numbers on one line).
-  - Theme: Dark (the default), Light, or Same as Windows (Windows' app mode, followed when it
-    changes). The title bar and the window's background follow it; habits' buttons keep their colors
-    (see Colors).
-- Reset to default sets every option back (off while they are all at their defaults).
 
 ### Tray
 - The icon is grey while something is left today (or there are no habits) and green once every
@@ -138,6 +85,63 @@ habit's streaks and a GitHub-style heatmap of the past year. Everything stays on
     The app keeps these as they come and reads only `look.theme`; the page's `LOOK` lists the
     options and values, and puts the default in for one missing or unknown.
   - `window.bin` (the window's place) and `EBWebView\` (WebView2's cache).
+
+## v0.2 (2026-12-15)
+
+### Drag to reorder
+- With 2 or more habits, a card can be dragged to another place: press anywhere on it but its
+  buttons and heatmap days (the pointer is an open hand there) and move at least 4 px. The card
+  follows the pointer, kept between the first and last habit, and the others slide aside; past
+  another card's middle is past that card. Near the list's top or bottom edge it scrolls.
+  Releasing settles the card into its place; Esc puts it back.
+
+### Colors
+- A habit's color is any `#rrggbb`. The New habit / Edit dialog offers 50: 10 hues across (red,
+  orange, yellow, green, teal, cyan, blue, purple, pink, gray), each in 5 shades from light (top)
+  to dark. The middle row holds the six colors habits had before, the row under it their old
+  light-theme versions. Hovering one shows its name and code.
+- Under them: a dot in the color chosen and its code. Typing a code (`#rrggbb` or `#rgb`, the `#`
+  optional, either case) sets the color as soon as it is one; while it isn't, the field is
+  outlined red and Add/Save is off (Enter too). Leaving the field writes the code out in full, or
+  puts back the last good one.
+- Custom shows or hides a picker: a square (saturation across, brightness up) and a hue bar under
+  it. Press or drag on them, or focus one and use the arrow keys (1 step, 10 with Shift). A grey
+  keeps the hue the picker had. The dialog opens with the picker shown when the habit's color
+  isn't one of the 50.
+- A habit's color is only on its round button (the ring, and the fill when done), as chosen in
+  both themes; its streak and days done are in the theme's own colors (see Heatmap). The tick on
+  a done habit's button is dark or white, whichever stands out more on the color (WCAG luminance
+  over 0.19: dark).
+- A new habit takes the first middle-row color no habit has (green, blue, purple, orange, pink,
+  yellow, teal, red, cyan, gray), or the next one round when all are taken.
+
+### Appearance (header button with sliders)
+- A panel on the right of the window; the list behind it changes as soon as an option does.
+  Clicking outside it, ✕ or Esc closes it. The options are kept in `settings.txt`.
+- Presets on top set what is shown; the one matching the options is outlined (none when they
+  match no preset). They leave the heatmap and style options alone:
+  - Full (the default): the heatmap, all three numbers, the All habits card, roomy spacing.
+  - Week: the last 7 days, streak and longest, the All habits card, roomy spacing.
+  - Compact: no days, the streak only, no All habits card, tight spacing.
+- Show:
+  - Days done: Heatmap (under each habit), Last 7 days (beside each name, today last, each day
+    under its weekday's letter; clicked like the heatmap's days), or Hidden.
+  - Numbers: Streak, Longest, In all, each on or off.
+  - All habits card on top: on or off; with Last 7 days it shows those 7 days. Never with Hidden
+    (the box is off then).
+- Heatmap (only while Days done is Heatmap; the group is dimmed otherwise):
+  - Shows up to: 1 month (5 weeks), 3 months (13), 6 months (26), 1 year (53).
+  - Weeks start on Sunday or Monday.
+  - Month and weekday names: on or off (off gives the days the room).
+- Style:
+  - Day size: Small (9 px), Medium (11 px), Large (14 px) heatmap days; the last 7 days are 14,
+    18 or 22 px.
+  - Day shape: Square or Round.
+  - Spacing: Roomy, or Tight (smaller cards, a name and its numbers on one line).
+  - Theme: Dark (the default), Light, or Same as Windows (Windows' app mode, followed when it
+    changes). The title bar and the window's background follow it; habits' buttons keep their colors
+    (see Colors).
+- Reset to default sets every option back (off while they are all at their defaults).
 
 ### Page ↔ app messages
 - Page to app (strings): `ready`; `set:<id>,<YYYY-MM-DD>,<1|0>` (done or not that day);
