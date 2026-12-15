@@ -101,6 +101,14 @@ header {
 .cell.l3 { background: #26a641; }
 .cell.l4 { background: #39d353; }
 
+/* ---- dragging a habit to another place: the others slide aside ---- */
+#list.sortable .habit { cursor: grab; }
+#list.sorting .habit { transition: transform .18s ease; }  /* SETTLE_MS in the script */
+#list.sorting .habit.lifted { position: relative; z-index: 5; transition: none; border-color: #3d444d; box-shadow: 0 12px 32px rgba(1, 4, 9, .7); }
+#list.sorting .habit.lifted.settling { transition: transform .18s ease; }
+#list.sorting .cell { pointer-events: none; }
+html.grabbing, html.grabbing * { cursor: grabbing !important; }
+
 /* ---- nothing yet ---- */
 #empty { text-align: center; padding: 56px 24px; color: var(--muted); }
 #empty h2 { color: var(--text); font-size: 18px; margin: 18px 0 6px; }
@@ -396,6 +404,25 @@ function nextColor(used) {
   return used.length % COLORS.length;
 }
 
+// ---- dragging a habit to another place ----
+// Where the dragged card (number `from`) lands with its middle at `y`: past the middle of a card,
+// as the cards were before the drag (`mids`), is past that card.
+function dropIndex(mids, from, y) {
+  let to = 0;
+  for (let i = 0; i < mids.length; i++) if (i !== from && mids[i] < y) to++;
+  return to;
+}
+// Which way card `i`, not the dragged one, moves to make room: -1 up a place, 1 down, 0 stays.
+function slideOf(i, from, to) {
+  return from < i && i <= to ? -1 : to <= i && i < from ? 1 : 0;
+}
+// `list` with item `from` taken out and put back at `to`, as core.h's move does.
+function moved(list, from, to) {
+  const out = list.slice();
+  out.splice(to, 0, ...out.splice(from, 1));
+  return out;
+}
+
 // ---------- page ----------
 const $ = id => document.getElementById(id);
 const host = window.chrome && window.chrome.webview;
@@ -412,6 +439,8 @@ let menuFor = 0;     // the habit whose ⋯ menu is open
 let editing = 0;     // the habit in the edit dialog, 0 for a new one
 let deleting = 0;
 let hover = null;    // { id, day } of the heatmap day under the mouse (id 0: the overview)
+let press = null;    // { card, pointerId, x, y }: a press on a habit card, a drag once it moves
+let drag = null;     // the drag under way, until the card has settled (see startDrag)
 
 const habitById = id => state.habits.find(h => h.id === id);
 
@@ -462,6 +491,8 @@ function overviewHtml(frame) {
 }
 
 function render() {
+  if (drag) return;  // the drag's end draws the list again
+  press = null;      // its card is about to go
   if (shownLang !== state.uiLang) {
     setLanguage(state.uiLang);
     shownLang = state.uiLang;
@@ -477,6 +508,7 @@ function render() {
   $('empty').hidden = total > 0;
   const frame = heatFrame(today, weeks);
   $('list').innerHTML = (total >= 2 ? overviewHtml(frame) : '') + habits.map(h => cardHtml(h, frame)).join('');
+  $('list').classList.toggle('sortable', total >= 2);
   if ($('settings-dlg').open) fillSettings();
   if (hover) {  // the day under the mouse was drawn again: its tooltip follows
     const card = hover.id ? `.habit[data-id="${hover.id}"]` : '.overview';
@@ -533,6 +565,77 @@ function openMenu(btn) {
 function closeMenu() {
   $('menu').hidden = true;
   menuFor = 0;
+}
+
+// ---- dragging a habit card to another place ----
+// The cards are measured as the drag starts (in #scroller's content, so scrolling doesn't move
+// them); the dragged one follows the pointer and the others slide aside, by transforms only. On
+// release the card settles into its place, the app is told, and the list is drawn again.
+const DRAG_START = 4;   // px the pointer moves before a press becomes a drag
+const SETTLE_MS = 180;  // the CSS's transition
+const EDGE = 40;        // px from #scroller's top or bottom where a drag scrolls it
+
+function startDrag() {
+  const sc = $('scroller'), cards = [...$('list').querySelectorAll('.habit')];
+  const rects = cards.map(c => c.getBoundingClientRect());
+  const tops = rects.map(r => r.top + sc.scrollTop), heights = rects.map(r => r.height);
+  const from = cards.indexOf(press.card);
+  // Where the dragged card's top goes for each place: at a card's top going up, level with its bottom going down.
+  const slot = i => (i <= from ? tops[i] : tops[i] + heights[i] - heights[from]) - tops[from];
+  drag = {
+    id: +press.card.dataset.id, card: press.card, pointerId: press.pointerId, cards, from, to: from, slot,
+    mids: tops.map((t, i) => t + heights[i] / 2),
+    shift: heights[from] + tops[1] - tops[0] - heights[0],  // the card and the space after it
+    y0: press.y, y: press.y, scroll0: sc.scrollTop, done: false,
+  };
+  press = null;
+  closeMenu();
+  hideTip();
+  $('list').classList.add('sorting');
+  drag.card.classList.add('lifted');
+  document.documentElement.classList.add('grabbing');
+  requestAnimationFrame(edgeScroll);
+}
+
+function dragUpdate() {
+  const d = drag, dy = d.y - d.y0 + $('scroller').scrollTop - d.scroll0;
+  const at = Math.min(d.slot(d.cards.length - 1), Math.max(d.slot(0), dy));
+  d.to = dropIndex(d.mids, d.from, d.mids[d.from] + at);
+  d.cards.forEach((c, i) => {
+    c.style.transform = `translateY(${i === d.from ? at : slideOf(i, d.from, d.to) * d.shift}px)`;
+  });
+}
+
+// While the pointer is near #scroller's top or bottom, scroll it (faster nearer the edge).
+function edgeScroll() {
+  if (!drag || drag.done) return;
+  const sc = $('scroller'), r = sc.getBoundingClientRect();
+  const over = drag.y < r.top + EDGE ? drag.y - r.top - EDGE : drag.y > r.bottom - EDGE ? drag.y - r.bottom + EDGE : 0;
+  if (over) sc.scrollTop += Math.sign(over) * Math.min(20, Math.ceil(Math.abs(over) / 3));  // its scroll event moves the card
+  requestAnimationFrame(edgeScroll);
+}
+
+// Drop the card where it is (`keep`) or put it back.
+function endDrag(keep) {
+  const d = drag;
+  d.done = true;
+  if (!keep) d.to = d.from;
+  d.card.classList.add('settling');
+  d.cards.forEach((c, i) => {
+    c.style.transform = `translateY(${i === d.from ? d.slot(d.to) : slideOf(i, d.from, d.to) * d.shift}px)`;
+  });
+  document.documentElement.classList.remove('grabbing');
+  if (d.to !== d.from) {
+    send(`move:${d.id},${d.to}`);
+    // Drawn in the new order without waiting for the app's answer (which has it too).
+    const i = state.habits.findIndex(h => h.id === d.id);
+    if (i >= 0) state.habits = moved(state.habits, i, d.to);
+  }
+  setTimeout(() => {
+    $('list').classList.remove('sorting');
+    drag = null;
+    render();
+  }, SETTLE_MS);
 }
 
 // ---- dialogs ----
@@ -596,12 +699,41 @@ document.addEventListener('mouseover', e => {
   if (e.target.classList && e.target.classList.contains('cell') && e.target.dataset.d) showTip(e.target);
   else if (hover) hideTip();
 });
-$('scroller').addEventListener('scroll', () => { closeMenu(); hideTip(); });
+// A habit card is dragged by any part that isn't a button or a heatmap day.
+$('list').addEventListener('pointerdown', e => {
+  const card = e.target.closest('.habit');
+  if (!card || e.button !== 0 || drag || e.target.closest('button, .cell') || state.habits.length < 2) return;
+  press = { card, pointerId: e.pointerId, x: e.clientX, y: e.clientY };
+  card.setPointerCapture(e.pointerId);  // its moves and release come here even outside the window
+});
+$('list').addEventListener('pointermove', e => {
+  if (press && e.pointerId === press.pointerId && Math.hypot(e.clientX - press.x, e.clientY - press.y) >= DRAG_START) {
+    startDrag();
+  }
+  if (drag && !drag.done && e.pointerId === drag.pointerId) {
+    drag.y = e.clientY;
+    dragUpdate();
+  }
+});
+const pointerEnd = keep => e => {
+  if (press && e.pointerId === press.pointerId) press = null;
+  else if (drag && !drag.done && e.pointerId === drag.pointerId) endDrag(keep);
+};
+$('list').addEventListener('pointerup', pointerEnd(true));
+$('list').addEventListener('pointercancel', pointerEnd(false));
+$('list').addEventListener('lostpointercapture', pointerEnd(false));
+$('scroller').addEventListener('scroll', () => {
+  closeMenu();
+  hideTip();
+  if (drag && !drag.done) dragUpdate();
+});
 document.addEventListener('mousedown', e => {
   if (menuFor && !e.target.closest('#menu, .more')) closeMenu();
 });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape' && menuFor) closeMenu();
+  if (e.key !== 'Escape') return;
+  if (drag && !drag.done) endDrag(false);
+  else if (menuFor) closeMenu();
 });
 addEventListener('resize', closeMenu);
 new ResizeObserver(() => {
@@ -612,8 +744,12 @@ new ResizeObserver(() => {
 }).observe($('list'));
 
 $('m-edit').onclick = () => { const id = menuFor; closeMenu(); openEdit(id); };
-$('m-up').onclick = () => { send(`move:${menuFor},-1`); closeMenu(); };
-$('m-down').onclick = () => { send(`move:${menuFor},1`); closeMenu(); };
+const moveBy = n => {
+  send(`move:${menuFor},${state.habits.findIndex(h => h.id === menuFor) + n}`);
+  closeMenu();
+};
+$('m-up').onclick = () => moveBy(-1);
+$('m-down').onclick = () => moveBy(1);
 $('m-delete').onclick = () => { const id = menuFor; closeMenu(); openDelete(id); };
 
 $('add-btn').onclick = () => openEdit(0);

@@ -146,5 +146,32 @@ test('a new habit\'s color', () => {
   assert.equal(nextColor([0, 1, 2, 3, 4, 5, 0]), 1);
 });
 
+const dropIndex = get('dropIndex'), slideOf = get('slideOf'), moved = get('moved');
+test('where a dragged card lands', () => {
+  const mids = [50, 150, 250, 350];  // cards 100 px apart
+  assert.equal(dropIndex(mids, 1, 150), 1);  // not moved
+  assert.equal(dropIndex(mids, 1, 249), 1);
+  assert.equal(dropIndex(mids, 1, 251), 2);  // past the next one's middle
+  assert.equal(dropIndex(mids, 1, 999), 3);
+  assert.equal(dropIndex(mids, 1, 51), 1);
+  assert.equal(dropIndex(mids, 1, 49), 0);
+  assert.equal(dropIndex(mids, 3, -50), 0);
+  assert.equal(dropIndex(mids, 0, 251), 2);
+});
+test('the other cards make room', () => {
+  // Card 1 dragged down to 3: cards 2 and 3 go up, 0 stays.
+  same([0, 2, 3].map(i => slideOf(i, 1, 3)), [0, -1, -1]);
+  // Card 3 dragged up to 1: cards 1 and 2 go down, 0 stays.
+  same([0, 1, 2].map(i => slideOf(i, 3, 1)), [0, 1, 1]);
+  same([0, 2, 3].map(i => slideOf(i, 1, 1)), [0, 0, 0]);
+});
+test('moving an item as core.h does', () => {
+  const list = ['a', 'b', 'c', 'd'];
+  same(moved(list, 1, 3), ['a', 'c', 'd', 'b']);
+  same(moved(list, 3, 0), ['d', 'a', 'b', 'c']);
+  same(moved(list, 2, 2), list);
+  same(list, ['a', 'b', 'c', 'd']);  // a copy
+});
+
 console.log(`${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

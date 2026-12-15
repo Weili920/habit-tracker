@@ -345,13 +345,14 @@ inline bool ApplyEdit(Data& d, std::string_view m, int today) {
     h->color = n < kColors ? n : 0;
     return true;
   }
-  if (verb == "move") {  // move:<id>,<-1|1>: one place up or down
-    if (!Cut(args, ',', a, b) || !ParseInt(a, id) || (b != "-1" && b != "1")) return false;
+  if (verb == "move") {  // move:<id>,<to>: to the place `to` (0: the top), the others closing up
+    if (!Cut(args, ',', a, b) || !ParseInt(a, id) || !ParseInt(b, n)) return false;
     const auto it = std::find_if(d.habits.begin(), d.habits.end(), [&](const Habit& h) { return h.id == id; });
-    if (it == d.habits.end()) return false;
-    const auto at = it - d.habits.begin(), to = at + (b == "1" ? 1 : -1);
-    if (to < 0 || to >= (std::ptrdiff_t)d.habits.size()) return false;
-    std::swap(d.habits[at], d.habits[to]);
+    if (it == d.habits.end() || n >= (int)d.habits.size()) return false;
+    const auto to = d.habits.begin() + n;
+    if (to == it) return false;
+    if (to < it) std::rotate(to, it, it + 1);
+    else std::rotate(it, it + 1, to + 1);
     return true;
   }
   if (verb == "delete") {  // delete:<id>

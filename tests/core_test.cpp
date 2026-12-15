@@ -163,10 +163,20 @@ void Edits() {
   CHECK(!core::ApplyEdit(d, "edit:2,4,", today));
   CHECK(!core::ApplyEdit(d, "edit:5,4,Name", today));
 
-  CHECK(!core::ApplyEdit(d, "move:1,-1", today));  // already first
-  CHECK(core::ApplyEdit(d, "move:1,1", today) && d.habits[0].id == 2 && d.habits[1].id == 1);
-  CHECK(!core::ApplyEdit(d, "move:3,1", today));   // already last
-  CHECK(!core::ApplyEdit(d, "move:1,2", today));
+  const auto order = [&] {
+    std::string s;
+    for (const auto& h : d.habits) s += (char)('0' + h.id);
+    return s;
+  };
+  CHECK(!core::ApplyEdit(d, "move:1,0", today));  // already there
+  CHECK(core::ApplyEdit(d, "move:1,1", today) && order() == "213");
+  CHECK(core::ApplyEdit(d, "move:2,2", today) && order() == "132");  // down two
+  CHECK(core::ApplyEdit(d, "move:2,0", today) && order() == "213");  // up two
+  CHECK(!core::ApplyEdit(d, "move:1,3", today));   // past the end
+  CHECK(!core::ApplyEdit(d, "move:1,-1", today));
+  CHECK(!core::ApplyEdit(d, "move:9,0", today));   // no such habit
+  CHECK(!core::ApplyEdit(d, "move:1,", today));
+  CHECK(core::ApplyEdit(d, "move:1,0", today) && order() == "123");
 
   CHECK(core::ApplyEdit(d, "delete:1", today) && d.habits.size() == 2);
   CHECK(!core::ApplyEdit(d, "delete:1", today));

@@ -13,6 +13,7 @@
   - `COLORS`、`MAX_HABITS`、`MAX_NAME` 要和 core.h 的 `kColors`、`kMaxHabits`、`kMaxName` 一致；`cleanName` 和 `core::CleanName` 規則一致
   - `--bg` 要和 main.cpp 的 `kBg` 一致；`heatWidth()` 寫死了 `#list`、`.card`、`.wd` 的 padding／寬度，改 CSS 要一起改
   - 對話框用 `<dialog>`；Chromium 不理 dialog 的 `autofocus`，要自己 `focus()`
+  - 拖曳排序：拖曳中（`drag` 不是 null，包括放開後歸位的 0.18 秒）`render()` 直接 return，結束時才重畫；放開時先在頁面把 `state.habits` 換好順序再送 `move`，不等 C++ 回傳
 - `res/app.ico`（綠底白勾：exe、視窗、全部打完卡的系統匣）、`res/todo.ico`（灰底：還有沒打卡的），都由 `tools/make-icon.ps1` 產生
 - 資料在 `%LOCALAPPDATA%\HabitTracker`：`habits.txt`、`habits.bak`、`settings.txt`、`window.bin`、`EBWebView\`
 

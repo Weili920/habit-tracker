@@ -12,6 +12,11 @@ habit's streaks and a GitHub-style heatmap of the past year. Everything stays on
 - New habit (header button, or the empty page's) opens a dialog with the name and color; Add is
   off while the name is empty. A habit's ⋯ menu has Edit… (the same dialog), Move up, Move down
   and Delete… (asks first, saying how many days of check-ins go with it).
+- With 2 or more habits, a card can be dragged to another place: press anywhere on it but its
+  buttons and heatmap days (the pointer is an open hand there) and move at least 4 px. The card
+  follows the pointer, kept between the first and last habit, and the others slide aside; past
+  another card's middle is past that card. Near the list's top or bottom edge it scrolls.
+  Releasing settles the card into its place; Esc puts it back.
 - Habits are daily: a day is done or not. Days are local dates.
 
 ### Checking off
@@ -82,7 +87,8 @@ habit's streaks and a GitHub-style heatmap of the past year. Everything stays on
 
 ### Page ↔ app messages
 - Page to app (strings): `ready`; `set:<id>,<YYYY-MM-DD>,<1|0>` (done or not that day);
-  `add:<color>,<name>`; `edit:<id>,<color>,<name>`; `move:<id>,<-1|1>`; `delete:<id>`;
+  `add:<color>,<name>`; `edit:<id>,<color>,<name>`; `move:<id>,<to>` (to place `to`, 0 the top;
+  the habits in between close up); `delete:<id>`;
   `lang:<auto|en|zh-TW>`; `remind:<1|0>,<HH:MM>`; `autostart:<1|0>`; `folder`. A name is last, so
   it may hold commas. Habit edits are `core::ApplyEdit`, settings `core::ApplySetting`.
 - App to page (JSON, field `t`):
