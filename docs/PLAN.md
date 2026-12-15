@@ -31,8 +31,10 @@ habit's streaks and a GitHub-style heatmap of the past year. Everything stays on
   it. Press or drag on them, or focus one and use the arrow keys (1 step, 10 with Shift). A grey
   keeps the hue the picker had. The dialog opens with the picker shown when the habit's color
   isn't one of the 50.
-- Colors are shown as chosen, in both themes. The tick on a done habit's button is dark or white,
-  whichever stands out more on the color (WCAG luminance over 0.19: dark).
+- A habit's color is only on its round button (the ring, and the fill when done), as chosen in
+  both themes; its streak and days done are in the theme's own colors (see Heatmap). The tick on
+  a done habit's button is dark or white, whichever stands out more on the color (WCAG luminance
+  over 0.19: dark).
 - A new habit takes the first middle-row color no habit has (green, blue, purple, orange, pink,
   yellow, teal, red, cyan, gray), or the next one round when all are taken.
 
@@ -54,7 +56,8 @@ habit's streaks and a GitHub-style heatmap of the past year. Everything stays on
   outlined. Up to 53 weeks (or the shorter range chosen), fewer when the window is narrow (at
   least 8, unless the range is shorter). Month names sit over the column where a month starts; the
   first column gets one only if the next is 3 or more columns away. Mon, Wed and Fri are labeled.
-- A habit's done days are in its color. Hovering a day shows its date and whether it was done.
+- A habit's done days are green, the All habits card's darkest green (its "all done"), for every
+  habit; the last 7 days too. Hovering a day shows its date and whether it was done.
 - With 2 or more habits, an "All habits" card on top shades each day by the share of habits done
   that day (4 greens: up to a quarter, half, three quarters, all), with a Less–More legend.
 
@@ -82,8 +85,8 @@ habit's streaks and a GitHub-style heatmap of the past year. Everything stays on
   - Day shape: Square or Round.
   - Spacing: Roomy, or Tight (smaller cards, a name and its numbers on one line).
   - Theme: Dark (the default), Light, or Same as Windows (Windows' app mode, followed when it
-    changes). The title bar and the window's background follow it; habits keep their colors (see
-    Colors).
+    changes). The title bar and the window's background follow it; habits' buttons keep their colors
+    (see Colors).
 - Reset to default sets every option back (off while they are all at their defaults).
 
 ### Tray

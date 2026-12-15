@@ -12,7 +12,7 @@
 - `src/ui.html`：介面
   - 純函式區是 `// ---------- core (pure: no DOM) ----------` 到 `// ---------- page ----------`，`tests/core.test.js` 測它
   - `MAX_HABITS`、`MAX_NAME` 要和 core.h 的 `kMaxHabits`、`kMaxName` 一致；`cleanName` 和 `core::CleanName` 規則一致
-  - 習慣顏色是 `#rrggbb`（小寫，`parseHex`／`core::ParseColor`），兩個主題都照原色顯示。`PALETTE`（10 色系 × 5 深淺）只是色票；core.h 的 `kOldColors` 是舊版 habits.txt 的 0–5，要在 `NEW_COLORS` 最前面、順序一樣（測試會讀 core.h 對）
+  - 習慣顏色是 `#rrggbb`（小寫，`parseHex`／`core::ParseColor`），只用在打卡鈕（`--c`），兩個主題都照原色；連續天數的字和打卡的格子用主題色，別再用 `--c`（淺色主題配淡色、深色主題配深色會看不見）。`PALETTE`（10 色系 × 5 深淺）只是色票；core.h 的 `kOldColors` 是舊版 habits.txt 的 0–5，要在 `NEW_COLORS` 最前面、順序一樣（測試會讀 core.h 對）
   - 深色 `:root` 和淺色 `html.light` 的 `--bg` 要和 main.cpp 的 `kBgDark`／`kBgLight` 一致；顏色一律用 CSS 變數，兩個主題都要給值（選色器的漸層、白框例外）
   - `metrics()`／`heatWeeks()` 寫死了 `#list`、`.card`（含 `.look-tight`）、`.wd` 的 padding／寬度，改 CSS 要一起改
   - 對話框用 `<dialog>`；Chromium 不理 dialog 的 `autofocus`，要自己 `focus()`

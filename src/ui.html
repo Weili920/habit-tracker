@@ -21,7 +21,7 @@
   --tip-bg: #262e38; --tip-line: #3a424e; --tip-text: var(--text); --tip-muted: var(--muted);
   --shadow: rgba(1, 4, 9, .6);
   --scroll: #30363d; --scroll-hover: #3d444d;
-  --l1: #0e4429; --l2: #006d32; --l3: #26a641; --l4: #39d353;  /* the overview's shades */
+  --l1: #0e4429; --l2: #006d32; --l3: #26a641; --l4: #39d353;  /* the overview's shades; a habit's done days are --l4 */
   --cell: 11px;        /* a heatmap day, --gap between days, --day7 a day of the last 7: applyLook() */
   --gap: 3px;
   --day7: 18px;
@@ -104,7 +104,7 @@ header {
 .info { flex: 1; min-width: 0; }
 .name { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stats { color: var(--muted); font-size: 12.5px; display: flex; flex-wrap: wrap; column-gap: 14px; }
-.streak.hot { color: var(--c); font-weight: 600; }
+.streak.hot { color: var(--text); font-weight: 600; }
 .legend { display: flex; align-items: center; gap: var(--gap); color: var(--muted); font-size: 11px; }
 .legend span { margin: 0 3px; }
 
@@ -138,7 +138,7 @@ header {
   gap: var(--gap);
 }
 .cell { display: block; width: var(--cell); height: var(--cell); border-radius: 2px; background: var(--empty); }
-.cell.on { background: var(--c); }
+.cell.on { background: var(--l4); }  /* a habit's color is only on its check button */
 .cell.today { box-shadow: 0 0 0 1px var(--card), 0 0 0 2px var(--muted); }
 .habit .cell { cursor: pointer; }
 .habit .cell:hover { box-shadow: 0 0 0 1px var(--card), 0 0 0 2px var(--text); }
