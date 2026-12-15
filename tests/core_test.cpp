@@ -108,23 +108,25 @@ void Streaks() {
 void Files() {
   const core::Data d = core::LoadData(
       "# habit-tracker 1\r\n"
-      "3\t1\tRead\t2026-12-15 2026-12-13 bad 2026-12-13 2026-02-30\r\n"
+      "3\t1\tRead\t2026-12-15 2026-12-13 bad 2026-12-13 2026-02-30\r\n"  // a color as habits.txt 1 kept it
       "\r\n"
       "x\t0\tno id\t\n"
       "0\t0\tzero id\t\n"
       "3\t0\trepeated id\t\n"
       "7\t9\tcolor out of range\n"
-      "8\t2\t  spaces  \t\n");
-  CHECK(d.habits.size() == 3);
-  CHECK(d.habits[0].id == 3 && d.habits[0].color == 1 && d.habits[0].name == "Read");
+      "8\t#A0B1C2\t  spaces  \t\n"
+      "9\t#a0b1c\tshort color\t\n");
+  CHECK(d.habits.size() == 4);
+  CHECK(d.habits[0].id == 3 && d.habits[0].color == "#58a6ff" && d.habits[0].name == "Read");
   CHECK(d.habits[0].days.size() == 2 && d.habits[0].days[0] == Day("2026-12-13"));
-  CHECK(d.habits[1].id == 7 && d.habits[1].color == 0 && d.habits[1].name == "color out of range");
+  CHECK(d.habits[1].id == 7 && d.habits[1].color == "#3fb950" && d.habits[1].name == "color out of range");
   CHECK(d.habits[1].days.empty());
-  CHECK(d.habits[2].name == "spaces");
-  CHECK(core::NextId(d) == 9);
+  CHECK(d.habits[2].name == "spaces" && d.habits[2].color == "#a0b1c2");
+  CHECK(d.habits[3].color == "#3fb950");
+  CHECK(core::NextId(d) == 10);
 
   const std::string text = core::SaveData(d);
-  CHECK(text.find("3\t1\tRead\t2026-12-13 2026-12-15\n") != std::string::npos);
+  CHECK(text.find("3\t#58a6ff\tRead\t2026-12-13 2026-12-15\n") != std::string::npos);
   const core::Data again = core::LoadData(text);
   CHECK(core::SaveData(again) == text);
   CHECK(core::LoadData("").habits.empty());
@@ -150,13 +152,18 @@ void Files() {
 void Edits() {
   const int today = Day("2026-12-15");
   core::Data d;
-  CHECK(core::ApplyEdit(d, "add:2,  Run  ", today));
-  CHECK(d.habits.size() == 1 && d.habits[0].id == 1 && d.habits[0].color == 2 && d.habits[0].name == "Run");
-  CHECK(core::ApplyEdit(d, "add:0,Read, then sleep", today));  // a comma in the name
+  CHECK(core::ApplyEdit(d, "add:#F0883E,  Run  ", today));
+  CHECK(d.habits.size() == 1 && d.habits[0].id == 1 && d.habits[0].color == "#f0883e" && d.habits[0].name == "Run");
+  CHECK(core::ApplyEdit(d, "add:#3fb950,Read, then sleep", today));  // a comma in the name
   CHECK(d.habits[1].id == 2 && d.habits[1].name == "Read, then sleep");
-  CHECK(!core::ApplyEdit(d, "add:0,   ", today));
+  CHECK(!core::ApplyEdit(d, "add:#3fb950,   ", today));
   CHECK(!core::ApplyEdit(d, "add:x,Name", today));
-  CHECK(core::ApplyEdit(d, "add:99,Odd color", today) && d.habits[2].color == 0);
+  CHECK(!core::ApplyEdit(d, "add:2,Name", today));  // a color as habits.txt 1 kept it
+  CHECK(!core::ApplyEdit(d, "add:#3fb95,Name", today));
+  CHECK(!core::ApplyEdit(d, "add:3fb950,Name", today));
+  CHECK(!core::ApplyEdit(d, "add:#3fb95g,Name", today));
+  CHECK(d.habits.size() == 2);
+  CHECK(core::ApplyEdit(d, "add:#000000,Black", today) && d.habits[2].color == "#000000");
 
   CHECK(core::ApplyEdit(d, "set:1,2026-12-15,1", today));
   CHECK(core::DoneOn(d.habits[0], today));
@@ -168,10 +175,12 @@ void Edits() {
   CHECK(core::ApplyEdit(d, "set:1,2026-12-15,0", today));
   CHECK(!core::DoneOn(d.habits[0], today) && d.habits[0].days.size() == 1);
 
-  CHECK(core::ApplyEdit(d, "edit:2,4,Read 20 pages", today));
-  CHECK(d.habits[1].name == "Read 20 pages" && d.habits[1].color == 4);
-  CHECK(!core::ApplyEdit(d, "edit:2,4,", today));
-  CHECK(!core::ApplyEdit(d, "edit:5,4,Name", today));
+  CHECK(core::ApplyEdit(d, "edit:2,#F778BA,Read 20 pages", today));
+  CHECK(d.habits[1].name == "Read 20 pages" && d.habits[1].color == "#f778ba");
+  CHECK(!core::ApplyEdit(d, "edit:2,#f778ba,", today));
+  CHECK(!core::ApplyEdit(d, "edit:5,#f778ba,Name", today));
+  CHECK(!core::ApplyEdit(d, "edit:2,4,Name", today));
+  CHECK(d.habits[1].name == "Read 20 pages" && d.habits[1].color == "#f778ba");
 
   const auto order = [&] {
     std::string s;
@@ -190,10 +199,10 @@ void Edits() {
 
   CHECK(core::ApplyEdit(d, "delete:1", today) && d.habits.size() == 2);
   CHECK(!core::ApplyEdit(d, "delete:1", today));
-  CHECK(core::ApplyEdit(d, "add:0,Again", today) && d.habits.back().id == 4);  // ids aren't reused while 3 is there
+  CHECK(core::ApplyEdit(d, "add:#3fb950,Again", today) && d.habits.back().id == 4);  // ids aren't reused while 3 is there
 
-  while (d.habits.size() < core::kMaxHabits) CHECK(core::ApplyEdit(d, "add:0,More", today));
-  CHECK(!core::ApplyEdit(d, "add:0,One too many", today));
+  while (d.habits.size() < core::kMaxHabits) CHECK(core::ApplyEdit(d, "add:#3fb950,More", today));
+  CHECK(!core::ApplyEdit(d, "add:#3fb950,One too many", today));
   CHECK(!core::ApplyEdit(d, "ready", today));
   CHECK(!core::ApplyEdit(d, "lang:en", today));
 
@@ -236,8 +245,8 @@ void Reminder() {
   core::Data d;
   core::Settings s;  // on, 21:00
   CHECK(!core::RemindDue(s, 22 * 60, false, d, today));  // no habits
-  core::ApplyEdit(d, "add:0,A", today);
-  core::ApplyEdit(d, "add:0,B", today);
+  core::ApplyEdit(d, "add:#3fb950,A", today);
+  core::ApplyEdit(d, "add:#3fb950,B", today);
   CHECK(!core::RemindDue(s, 20 * 60 + 59, false, d, today));
   CHECK(core::RemindDue(s, 21 * 60, false, d, today));
   CHECK(!core::RemindDue(s, 21 * 60, true, d, today));
@@ -254,7 +263,7 @@ void Reminder() {
 void State() {
   const int today = Day("2026-12-15");
   core::Data d;
-  core::ApplyEdit(d, "add:1,Say \"hi\" \\ there", today);
+  core::ApplyEdit(d, "add:#58a6ff,Say \"hi\" \\ there", today);
   core::ApplyEdit(d, "set:1,2026-12-14,1", today);
   core::ApplyEdit(d, "set:1,2026-12-15,1", today);
   core::Settings s;
@@ -266,7 +275,7 @@ void State() {
   CHECK(core::StateJson(d, s, {today, "0.1.0", "en", true, true})
             .find("\"uiTheme\":\"light\",\"look\":{\"history\":\"week\",\"theme\":\"light\"},\"habits\"") !=
         std::string::npos);
-  CHECK(j.find("\"name\":\"Say \\\"hi\\\" \\\\ there\"") != std::string::npos);
+  CHECK(j.find("{\"id\":1,\"color\":\"#58a6ff\",\"name\":\"Say \\\"hi\\\" \\\\ there\"") != std::string::npos);
   CHECK(j.find("\"streak\":2,\"best\":2,\"total\":2,\"days\":[\"2026-12-14\",\"2026-12-15\"]}]}") != std::string::npos);
   CHECK(core::StateJson({}, s, {today, "0.1.0", "zh-TW", false}).ends_with("\"habits\":[]}"));
   std::string esc;

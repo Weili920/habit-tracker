@@ -9,9 +9,11 @@
 
 namespace core {
 
-constexpr int kColors = 6;          // the page's COLORS
 constexpr size_t kMaxHabits = 20;   // the page's MAX_HABITS
 constexpr size_t kMaxName = 60;     // characters (code points); the page's MAX_NAME
+// The colors habits.txt kept as the numbers 0-5 before it kept "#rrggbb" (all in the page's
+// PALETTE). The first is also a habit's color when its line has none that can be read.
+constexpr const char* kOldColors[] = {"#3fb950", "#58a6ff", "#a371f7", "#f0883e", "#f778ba", "#e3b341"};
 
 // ---------- days ----------
 // A day is its number counted from 1970-01-01 (day 0), in local time: easy to step and compare.
@@ -112,6 +114,20 @@ inline bool ParseInt(std::string_view s, int& v) {
   return true;
 }
 
+// "#rrggbb" (hex digits in either case) to `color`, lowercase; false for anything else.
+inline bool ParseColor(std::string_view s, std::string& color) {
+  if (s.size() != 7 || s[0] != '#') return false;
+  std::string o = "#";
+  for (size_t i = 1; i < s.size(); i++) {
+    const char c = s[i];
+    if (c >= 'A' && c <= 'F') o += (char)(c - 'A' + 'a');
+    else if ((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) o += c;
+    else return false;
+  }
+  color = std::move(o);
+  return true;
+}
+
 // `s` as a JSON string, quotes included, appended to `o`.
 inline void Json(std::string& o, std::string_view s) {
   static const char hex[] = "0123456789abcdef";
@@ -165,7 +181,7 @@ inline std::string CleanName(std::string_view s) {
 // ---------- habits ----------
 struct Habit {
   int id = 0;             // > 0, never reused while the habit exists
-  int color = 0;          // 0 .. kColors - 1
+  std::string color = kOldColors[0];  // "#rrggbb", lowercase (ParseColor)
   std::string name;       // CleanName'd, UTF-8
   std::vector<int> days;  // the days it was done, ascending, each once
 };
@@ -229,8 +245,9 @@ inline int DoneToday(const Data& d, int today) {
 
 // ---------- habits.txt ----------
 // A "#" first line, then one line per habit in the user's order:
-//   <id> TAB <color> TAB <name> TAB <day> <day> ...    (days as YYYY-MM-DD, ascending)
-// Reading skips what it can't make sense of: a line without an id, a repeated id, a bad day.
+//   <id> TAB <#rrggbb> TAB <name> TAB <day> <day> ...    (days as YYYY-MM-DD, ascending)
+// Reading skips what it can't make sense of: a line without an id, a repeated id, a bad day. A
+// color 0-5 (as habits.txt had them before) is its kOldColors; a bad one is the first of those.
 inline Data LoadData(std::string_view text) {
   Data d;
   while (!text.empty()) {
@@ -240,16 +257,17 @@ inline Data LoadData(std::string_view text) {
     if (!line.empty() && line.back() == '\r') line.remove_suffix(1);
     if (line.empty() || line[0] == '#') continue;
     std::string_view id, color, name, days;
-    int i = 0, c = 0;
+    int i = 0, old = 0;
     if (!Cut(line, '\t', id, line) || !ParseInt(id, i) || i <= 0 || Find(d, i)) continue;
-    if (!Cut(line, '\t', color, line) || !ParseInt(color, c) || c >= kColors) c = 0;
+    Habit h;
+    h.id = i;
+    if (Cut(line, '\t', color, line) && !ParseColor(color, h.color) && ParseInt(color, old) &&
+        old < (int)std::size(kOldColors))
+      h.color = kOldColors[old];
     if (!Cut(line, '\t', name, days)) {
       name = line;
       days = {};
     }
-    Habit h;
-    h.id = i;
-    h.color = c;
     h.name = CleanName(name);
     while (!days.empty()) {
       const size_t sp = days.find(' ');
@@ -265,9 +283,9 @@ inline Data LoadData(std::string_view text) {
 }
 
 inline std::string SaveData(const Data& d) {
-  std::string o = "# habit-tracker 1: id, color, name, days done\n";
+  std::string o = "# habit-tracker 2: id, color, name, days done\n";
   for (const auto& h : d.habits) {
-    o += std::to_string(h.id) + '\t' + std::to_string(h.color) + '\t' + h.name + '\t';
+    o += std::to_string(h.id) + '\t' + h.color + '\t' + h.name + '\t';
     for (size_t i = 0; i < h.days.size(); i++) {
       if (i) o += ' ';
       o += Iso(h.days[i]);
@@ -369,23 +387,23 @@ inline bool ApplyEdit(Data& d, std::string_view m, int today) {
     SetDone(*h, day, c == "1");
     return true;
   }
-  if (verb == "add") {  // add:<color>,<name>
-    if (d.habits.size() >= kMaxHabits || !Cut(args, ',', a, b) || !ParseInt(a, n)) return false;
+  if (verb == "add") {  // add:<#rrggbb>,<name>
     Habit h;
+    if (d.habits.size() >= kMaxHabits || !Cut(args, ',', a, b) || !ParseColor(a, h.color)) return false;
     h.name = CleanName(b);
     if (h.name.empty()) return false;
     h.id = NextId(d);
-    h.color = n < kColors ? n : 0;
     d.habits.push_back(std::move(h));
     return true;
   }
-  if (verb == "edit") {  // edit:<id>,<color>,<name>
-    if (!Cut(args, ',', a, args) || !Cut(args, ',', b, c) || !ParseInt(a, id) || !ParseInt(b, n)) return false;
+  if (verb == "edit") {  // edit:<id>,<#rrggbb>,<name>
+    std::string color;
+    if (!Cut(args, ',', a, args) || !Cut(args, ',', b, c) || !ParseInt(a, id) || !ParseColor(b, color)) return false;
     Habit* h = Find(d, id);
     std::string name = CleanName(c);
     if (!h || name.empty()) return false;
     h->name = std::move(name);
-    h->color = n < kColors ? n : 0;
+    h->color = std::move(color);
     return true;
   }
   if (verb == "move") {  // move:<id>,<to>: to the place `to` (0: the top), the others closing up
@@ -479,7 +497,9 @@ inline std::string StateJson(const Data& d, const Settings& s, const View& v) {
   for (size_t i = 0; i < d.habits.size(); i++) {
     const Habit& h = d.habits[i];
     o += i ? ",{\"id\":" : "{\"id\":";
-    o += std::to_string(h.id) + ",\"color\":" + std::to_string(h.color) + ",\"name\":";
+    o += std::to_string(h.id) + ",\"color\":";
+    Json(o, h.color);
+    o += ",\"name\":";
     Json(o, h.name);
     o += ",\"streak\":" + std::to_string(CurrentStreak(h, v.today)) + ",\"best\":" + std::to_string(BestStreak(h)) +
          ",\"total\":" + std::to_string(h.days.size()) + ",\"days\":[";

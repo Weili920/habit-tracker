@@ -60,9 +60,8 @@ test('words with numbers in them', () => {
     assert.equal(tr('deleteTitle', '跑步'), '刪除「跑步」？');
   });
 });
-test('the color names match the colors', () => {
-  for (const lang of Object.keys(WORDS)) assert.equal(WORDS[lang].colors.length, get('COLORS').length, lang);
-  assert.equal(get('COLORS_LIGHT').length, get('COLORS').length);
+test('the color names match the palette', () => {
+  for (const lang of Object.keys(WORDS)) assert.equal(WORDS[lang].colors.length, get('PALETTE').length, lang);
 });
 test('every word the markup names is there', () => {
   const keys = [...html.matchAll(/data-(?:t|ph|title)="(\w+)"/g)].map(m => m[1]);
@@ -217,12 +216,54 @@ test('names are cleaned as core.h does', () => {
   assert.equal(cleanName('a'.repeat(60) + ' b'), 'a'.repeat(60));
   assert.equal(cleanName('a'.repeat(59) + ' b'), 'a'.repeat(59));
 });
+const PALETTE = plain(get('PALETTE')), NEW_COLORS = plain(get('NEW_COLORS')), allColors = PALETTE.flat();
+const parseHex = get('parseHex'), hsvOf = get('hsvOf'), hexOf = get('hexOf'), paleColor = get('paleColor');
+test('the palette', () => {
+  assert.equal(PALETTE.length, 10);
+  for (const shades of PALETTE) assert.equal(shades.length, 5);
+  for (const c of allColors) assert.equal(parseHex(c), c, c);  // "#rrggbb", lowercase
+  assert.equal(new Set(allColors).size, allColors.length);
+  same([...NEW_COLORS].sort(), PALETTE.map(shades => shades[2]).sort());  // each middle shade once
+  // core.h's kOldColors: in the palette, and first among new habits' colors, in their order.
+  const coreH = fs.readFileSync(path.join(__dirname, '..', 'src', 'core.h'), 'utf8');
+  const old = [.../kOldColors\[\] = \{([^}]*)\}/.exec(coreH)[1].matchAll(/"([^"]*)"/g)].map(m => m[1]);
+  assert.equal(old.length, 6);
+  same(NEW_COLORS.slice(0, old.length), old);
+});
 test('a new habit\'s color', () => {
-  assert.equal(nextColor([]), 0);
-  assert.equal(nextColor([0, 1]), 2);
-  assert.equal(nextColor([1, 0, 0]), 2);
-  assert.equal(nextColor([0, 1, 2, 3, 4, 5]), 0);
-  assert.equal(nextColor([0, 1, 2, 3, 4, 5, 0]), 1);
+  const [green, blue, purple] = NEW_COLORS;
+  assert.equal(nextColor([]), green);
+  assert.equal(nextColor([green, blue]), purple);
+  assert.equal(nextColor([blue, green, green]), purple);
+  assert.equal(nextColor(['#123456', green]), blue);  // a color of its own takes nothing
+  assert.equal(nextColor(NEW_COLORS), green);
+  assert.equal(nextColor([...NEW_COLORS, green]), blue);
+});
+test('color codes typed in', () => {
+  assert.equal(parseHex('#3FB950'), '#3fb950');
+  assert.equal(parseHex('  3fb950 '), '#3fb950');
+  assert.equal(parseHex('#abc'), '#aabbcc');
+  assert.equal(parseHex('000'), '#000000');
+  for (const bad of ['', '#', '#12', '#1234', '#12345', '#1234567', '#12345g', '##123456', 'red', '# 123456'])
+    assert.equal(parseHex(bad), '', bad);
+});
+test('the picker\'s hue, saturation and value', () => {
+  for (const c of [...allColors, '#000000', '#ffffff', '#123456', '#ff00ff']) {
+    const { h, s, v } = hsvOf(c);
+    assert.equal(hexOf(h, s, v), c, c);
+    assert.ok(h >= 0 && h < 360 && s >= 0 && s <= 1 && v >= 0 && v <= 1, c);
+  }
+  assert.equal(hexOf(0, 1, 1), '#ff0000');
+  assert.equal(hexOf(120, 1, 1), '#00ff00');
+  assert.equal(hexOf(240, 1, 0.5), '#000080');
+  assert.equal(hexOf(360, 1, 1), '#ff0000');  // the hue bar's right end
+  assert.equal(hexOf(200, 0, 1), '#ffffff');
+  assert.equal(hexOf(200, 1, 0), '#000000');
+  same(hsvOf('#808080'), { h: 0, s: 0, v: 128 / 255 });
+});
+test('the tick on a habit\'s color', () => {
+  for (const c of ['#3fb950', '#58a6ff', '#a371f7', '#e3b341', '#ffffff', '#c9d1d9']) assert.ok(paleColor(c), c);
+  for (const c of ['#1a7f37', '#0969da', '#8250df', '#000000', '#57606a']) assert.ok(!paleColor(c), c);
 });
 
 const dropIndex = get('dropIndex'), slideOf = get('slideOf'), moved = get('moved');

@@ -7,8 +7,7 @@ habit's streaks and a GitHub-style heatmap of the past year. Everything stays on
 
 ### Habits
 - Up to 20 habits, in the order the user puts them. Each has a name (at most 60 characters; control
-  characters become spaces, runs of spaces become one, ends trimmed) and one of six colors: green,
-  blue, purple, orange, pink, yellow. A new habit takes the first color no habit has yet.
+  characters become spaces, runs of spaces become one, ends trimmed) and a color (see Colors).
 - New habit (header button, or the empty page's) opens a dialog with the name and color; Add is
   off while the name is empty. A habit's ⋯ menu has Edit… (the same dialog), Move up, Move down
   and Delete… (asks first, saying how many days of check-ins go with it).
@@ -18,6 +17,24 @@ habit's streaks and a GitHub-style heatmap of the past year. Everything stays on
   another card's middle is past that card. Near the list's top or bottom edge it scrolls.
   Releasing settles the card into its place; Esc puts it back.
 - Habits are daily: a day is done or not. Days are local dates.
+
+### Colors
+- A habit's color is any `#rrggbb`. The New habit / Edit dialog offers 50: 10 hues across (red,
+  orange, yellow, green, teal, cyan, blue, purple, pink, gray), each in 5 shades from light (top)
+  to dark. The middle row holds the six colors habits had before, the row under it their old
+  light-theme versions. Hovering one shows its name and code.
+- Under them: a dot in the color chosen and its code. Typing a code (`#rrggbb` or `#rgb`, the `#`
+  optional, either case) sets the color as soon as it is one; while it isn't, the field is
+  outlined red and Add/Save is off (Enter too). Leaving the field writes the code out in full, or
+  puts back the last good one.
+- Custom shows or hides a picker: a square (saturation across, brightness up) and a hue bar under
+  it. Press or drag on them, or focus one and use the arrow keys (1 step, 10 with Shift). A grey
+  keeps the hue the picker had. The dialog opens with the picker shown when the habit's color
+  isn't one of the 50.
+- Colors are shown as chosen, in both themes. The tick on a done habit's button is dark or white,
+  whichever stands out more on the color (WCAG luminance over 0.19: dark).
+- A new habit takes the first middle-row color no habit has (green, blue, purple, orange, pink,
+  yellow, teal, red, cyan, gray), or the next one round when all are taken.
 
 ### Checking off
 - Each habit's round button checks off today, or takes it back.
@@ -65,8 +82,8 @@ habit's streaks and a GitHub-style heatmap of the past year. Everything stays on
   - Day shape: Square or Round.
   - Spacing: Roomy, or Tight (smaller cards, a name and its numbers on one line).
   - Theme: Dark (the default), Light, or Same as Windows (Windows' app mode, followed when it
-    changes). The title bar, the window's background and the habits' colors follow it: each color
-    has a darker shade for the light theme.
+    changes). The title bar and the window's background follow it; habits keep their colors (see
+    Colors).
 - Reset to default sets every option back (off while they are all at their defaults).
 
 ### Tray
@@ -106,8 +123,11 @@ habit's streaks and a GitHub-style heatmap of the past year. Everything stays on
 ### Files
 - `%LOCALAPPDATA%\HabitTracker`, nothing next to the exe:
   - `habits.txt`: a `#` line, then one line per habit in order:
-    `<id> TAB <color 0-5> TAB <name> TAB <YYYY-MM-DD> <YYYY-MM-DD> ...` (days done, ascending).
-    Reading skips lines without a valid id, repeated ids and bad dates.
+    `<id> TAB <#rrggbb> TAB <name> TAB <YYYY-MM-DD> <YYYY-MM-DD> ...` (days done, ascending).
+    Reading skips lines without a valid id, repeated ids and bad dates. A color 0–5 (the files of
+    `# habit-tracker 1` had those) is green, blue, purple, orange, pink or yellow of the middle
+    row; one that can't be read is green. The file is written as `# habit-tracker 2` at the next
+    change.
   - `habits.bak`: `habits.txt` as it was before the first change of each run.
   - `settings.txt`: `key=value` lines: `lang` (auto, en, zh-TW), `remind` (1/0), `remindAt`
     (HH:MM), `trayTip` (1 once the tray notification was shown), and `look.<key>=<value>` for each
@@ -118,7 +138,8 @@ habit's streaks and a GitHub-style heatmap of the past year. Everything stays on
 
 ### Page ↔ app messages
 - Page to app (strings): `ready`; `set:<id>,<YYYY-MM-DD>,<1|0>` (done or not that day);
-  `add:<color>,<name>`; `edit:<id>,<color>,<name>`; `move:<id>,<to>` (to place `to`, 0 the top;
+  `add:<#rrggbb>,<name>`; `edit:<id>,<#rrggbb>,<name>` (refused without a color code);
+  `move:<id>,<to>` (to place `to`, 0 the top;
   the habits in between close up); `delete:<id>`;
   `lang:<auto|en|zh-TW>`; `remind:<1|0>,<HH:MM>`; `look:<key>=<value>,<key>=<value>...` (set
   together, or none if one is bad); `look:` (every look option back to its default);
@@ -128,6 +149,7 @@ habit's streaks and a GitHub-style heatmap of the past year. Everything stays on
   - `state` (after `ready` and every change, from the page, the tray or a new day): `version`,
     `today` (YYYY-MM-DD), `lang` (the setting), `uiLang` (en or zh-TW, auto resolved), `remind`,
     `remindAt`, `autostart`, `uiTheme` (dark or light, theme auto resolved), `look` (an object of
-    the look options set), and `habits`: each `id`, `color`, `name`, `streak`, `best`, `total`
-    and `days` (YYYY-MM-DD, ascending). Streaks are computed in `core.h`, not the page.
+    the look options set), and `habits`: each `id`, `color` (`#rrggbb`, lowercase), `name`,
+    `streak`, `best`, `total` and `days` (YYYY-MM-DD, ascending). Streaks are computed in
+    `core.h`, not the page.
   - `toast` with `key`: a word of the page's (`autostartFailed`, `saveFailed`).

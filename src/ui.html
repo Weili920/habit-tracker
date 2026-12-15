@@ -16,7 +16,8 @@
   --muted: #8d96a0;
   --focus: #58a6ff;
   --danger-text: #ff7b72;
-  --on-c: var(--bg);   /* the tick on a habit's color */
+  --ink-dark: #0d1117; --ink-light: #ffffff;  /* the tick on a habit's color: paleColor() picks (both themes) */
+  --edge: rgba(240, 246, 252, .15);           /* round a color swatch, so it shows on any card */
   --tip-bg: #262e38; --tip-line: #3a424e; --tip-text: var(--text); --tip-muted: var(--muted);
   --shadow: rgba(1, 4, 9, .6);
   --scroll: #30363d; --scroll-hover: #3d444d;
@@ -38,7 +39,7 @@ html.light {
   --muted: #59636e;
   --focus: #0969da;
   --danger-text: #cf222e;
-  --on-c: #ffffff;
+  --edge: rgba(31, 35, 40, .15);
   --tip-bg: #24292f; --tip-line: #24292f; --tip-text: #ffffff; --tip-muted: #c8ced5;
   --shadow: rgba(31, 35, 40, .15);
   --scroll: #d0d7de; --scroll-hover: #afb8c1;
@@ -209,12 +210,37 @@ input[type=text] { width: 100%; user-select: text; }
 input[type=text]:focus, input[type=time]:focus, select:focus { border-color: var(--focus); }
 input[type=checkbox] { width: 16px; height: 16px; margin: 0; accent-color: #2ea043; }
 input:disabled { opacity: .5; }
-#swatches { display: flex; gap: 10px; }
+/* the edit dialog's colors: PALETTE's hues across, each from light (top) to dark; then the color
+   chosen, its code and the picker for a color of one's own */
+#swatches {
+  display: grid; grid-template-columns: repeat(10, 1fr); grid-template-rows: repeat(5, 24px); grid-auto-flow: column;
+  row-gap: 8px; justify-items: center;
+}
 .swatch { position: relative; cursor: pointer; }
 .swatch input { position: absolute; opacity: 0; width: 0; height: 0; }
-.swatch span { display: block; width: 26px; height: 26px; border-radius: 50%; background: var(--c); }
-.swatch input:checked + span { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--c); }
-.swatch input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 5px; }
+.swatch span, #color-now { display: block; width: 24px; height: 24px; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1px var(--edge); }
+.swatch input:checked + span { box-shadow: inset 0 0 0 1px var(--edge), 0 0 0 2px var(--card), 0 0 0 4px var(--text); }
+.swatch input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 3px; }
+.color-row { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+#color-now { flex: none; }
+#hex-input { width: 104px; flex: none; }
+#hex-input[aria-invalid=true] { border-color: var(--danger-text); }
+#custom-btn { margin-left: auto; }
+#custom-btn[aria-expanded=true] { border-color: var(--focus); }
+.rainbow { width: 14px; height: 14px; border-radius: 50%; background: conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+#picker { margin-top: 12px; }
+#sv, #hue { position: relative; touch-action: none; }
+#sv {
+  height: 110px; border-radius: 8px; cursor: crosshair;
+  background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(var(--hue) 100% 50%));
+}
+#hue { height: 14px; margin-top: 10px; border-radius: 7px; cursor: pointer; background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00); }
+#sv-dot, #hue-dot {
+  position: absolute; width: 14px; height: 14px; margin: -7px 0 0 -7px; border-radius: 50%; pointer-events: none;
+  border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .45);
+}
+#sv-dot { background: var(--c); }
+#hue-dot { top: 50%; background: hsl(var(--hue) 100% 50%); }
 .dlg-head { display: flex; align-items: center; justify-content: space-between; margin: -6px -6px 10px 0; }
 .dlg-head h3 { margin: 0; }
 .row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line); }
@@ -295,7 +321,18 @@ html.light #look-dlg::backdrop { background: rgba(31, 35, 40, .12); }
     <label class="field"><span data-t="nameLabel"></span>
       <input id="name-input" type="text" maxlength="60" autocomplete="off" spellcheck="false" data-ph="namePh">
     </label>
-    <div class="field"><span data-t="colorLabel"></span><div id="swatches" role="radiogroup"></div></div>
+    <div class="field"><span data-t="colorLabel"></span>
+      <div id="swatches" role="radiogroup"></div>
+      <div class="color-row">
+        <i id="color-now"></i>
+        <input id="hex-input" type="text" maxlength="9" autocomplete="off" spellcheck="false" data-title="hexLabel">
+        <button id="custom-btn" type="button" class="btn" aria-expanded="false" aria-controls="picker"><i class="rainbow"></i><span data-t="customColor"></span></button>
+      </div>
+      <div id="picker" hidden>
+        <div id="sv" tabindex="0" data-title="svLabel"><i id="sv-dot"></i></div>
+        <div id="hue" tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="360" data-title="hueLabel"><i id="hue-dot"></i></div>
+      </div>
+    </div>
     <div class="actions">
       <button id="edit-cancel" type="button" class="btn" data-t="cancel"></button>
       <button id="edit-ok" type="submit" class="btn primary"></button>
@@ -412,8 +449,23 @@ html.light #look-dlg::backdrop { background: rgba(31, 35, 40, .12); }
 // ---------- core (pure: no DOM) ----------
 // tests/core.test.js cuts out the code between this line and the "page" one below: keep both lines.
 
-const COLORS = ['#3fb950', '#58a6ff', '#a371f7', '#f0883e', '#f778ba', '#e3b341'];  // core.h kColors
-const COLORS_LIGHT = ['#1a7f37', '#0969da', '#8250df', '#bc4c00', '#bf3989', '#9a6700'];  // the same, for the light theme
+// The colors to choose from: 10 hues (WORDS' colors names them), each in 5 shades from light to
+// dark. A habit may have any other "#rrggbb" too. The middle shades hold the colors habits had
+// before (core.h kOldColors), the next ones down those colors' light-theme versions back then.
+const PALETTE = [
+  ['#ffc1ba', '#ffa198', '#f85149', '#cf222e', '#a40e26'],  // red
+  ['#ffc680', '#ffa657', '#f0883e', '#bc4c00', '#953800'],  // orange
+  ['#f8e3a1', '#f2cc60', '#e3b341', '#9a6700', '#7d4e00'],  // yellow
+  ['#aff5b4', '#7ee787', '#3fb950', '#1a7f37', '#116329'],  // green
+  ['#99f6e4', '#5eead4', '#14b8a6', '#0f766e', '#115e59'],  // teal
+  ['#a5f3fc', '#67e8f9', '#06b6d4', '#0e7490', '#155e75'],  // cyan
+  ['#a5d6ff', '#79c0ff', '#58a6ff', '#0969da', '#0550ae'],  // blue
+  ['#e2c5ff', '#d2a8ff', '#a371f7', '#8250df', '#6639ba'],  // purple
+  ['#ffbedd', '#ff9bce', '#f778ba', '#bf3989', '#99286e'],  // pink
+  ['#c9d1d9', '#b1bac4', '#8b949e', '#6e7781', '#57606a'],  // gray
+];
+// New habits' colors, in turn: the middle shades, core.h's kOldColors (in its order) first.
+const NEW_COLORS = [3, 6, 7, 1, 8, 2, 4, 0, 5, 9].map(hue => PALETTE[hue][2]);
 const MAX_HABITS = 20;  // core.h kMaxHabits
 const MAX_NAME = 60;    // core.h kMaxName, in characters
 const CELL = 11, GAP = 3;  // px: a heatmap day and the space between days (the CSS's --cell, --gap)
@@ -444,7 +496,8 @@ const WORDS = {
     cellDone: 'Done', cellNot: 'Not done', cellHint: 'Click to change', cellCount: (d, t) => `${d} of ${t} done`,
     edit: 'Edit…', moveUp: 'Move up', moveDown: 'Move down', del: 'Delete…',
     newTitle: 'New habit', editTitle: 'Edit habit', nameLabel: 'Name', namePh: 'e.g. Read 20 pages',
-    colorLabel: 'Color', colors: ['Green', 'Blue', 'Purple', 'Orange', 'Pink', 'Yellow'],
+    colorLabel: 'Color', colors: ['Red', 'Orange', 'Yellow', 'Green', 'Teal', 'Cyan', 'Blue', 'Purple', 'Pink', 'Gray'],
+    customColor: 'Custom', hexLabel: 'Color code, like #3fb950', svLabel: 'Saturation and brightness', hueLabel: 'Hue',
     cancel: 'Cancel', save: 'Save', add: 'Add',
     deleteTitle: name => `Delete “${name}”?`,
     deleteText: n => (n ? `Its ${plural(n, 'day', 'days')} of check-ins go with it. ` : '') + 'This can’t be undone.',
@@ -489,7 +542,8 @@ const WORDS = {
     cellDone: '已打卡', cellNot: '沒打卡', cellHint: '按一下切換', cellCount: (d, t) => `完成 ${d}/${t}`,
     edit: '編輯…', moveUp: '上移', moveDown: '下移', del: '刪除…',
     newTitle: '新增習慣', editTitle: '編輯習慣', nameLabel: '名稱', namePh: '例如：讀 20 頁書',
-    colorLabel: '顏色', colors: ['綠色', '藍色', '紫色', '橘色', '粉紅色', '黃色'],
+    colorLabel: '顏色', colors: ['紅色', '橘色', '黃色', '綠色', '青綠色', '青色', '藍色', '紫色', '粉紅色', '灰色'],
+    customColor: '自訂', hexLabel: '色碼，例如 #3fb950', svLabel: '飽和度和亮度', hueLabel: '色相',
     cancel: '取消', save: '儲存', add: '新增',
     deleteTitle: name => `刪除「${name}」？`,
     deleteText: n => (n ? `${n} 天的打卡紀錄會一起刪除，` : '') + '刪除後無法復原。',
@@ -628,10 +682,38 @@ function cleanName(s) {
   return [...String(s).replace(/[\u0000- \u007f]+/g, ' ').trim()].slice(0, MAX_NAME).join('').trimEnd();
 }
 
-// A new habit's color: the first one no habit has, or the next round when all are taken.
+// ---- colors: "#rrggbb", lowercase, as core.h's ParseColor keeps them ----
+// A new habit's color: the first of NEW_COLORS no habit has, or the next round when all are taken.
 function nextColor(used) {
-  for (let i = 0; i < COLORS.length; i++) if (!used.includes(i)) return i;
-  return used.length % COLORS.length;
+  return NEW_COLORS.find(c => !used.includes(c)) || NEW_COLORS[used.length % NEW_COLORS.length];
+}
+// A color code typed in: "#rrggbb" or "#rgb", the # optional, either case. '' if it isn't one.
+function parseHex(s) {
+  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(s).trim());
+  if (!m) return '';
+  const h = m[1].toLowerCase();
+  return '#' + (h.length === 3 ? [...h].map(c => c + c).join('') : h);
+}
+const channels = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255);  // r, g, b: 0-1
+// A color as the picker has it: hue 0-360, saturation and value 0-1 (HSV); hexOf goes back.
+function hsvOf(hex) {
+  const [r, g, b] = channels(hex), v = Math.max(r, g, b), c = v - Math.min(r, g, b);
+  const h = !c ? 0 : v === r ? ((g - b) / c + 6) % 6 : v === g ? (b - r) / c + 2 : (r - g) / c + 4;
+  return { h: 60 * h, s: v ? c / v : 0, v };
+}
+function hexOf(h, s, v) {
+  const f = n => {
+    const k = (n + h / 60) % 6;
+    return Math.round(255 * (v - v * s * Math.max(0, Math.min(k, 4 - k, 1))));
+  };
+  return '#' + [f(5), f(3), f(1)].map(x => x.toString(16).padStart(2, '0')).join('');
+}
+// Whether a dark tick (--ink-dark) reads better than a white one on `hex`: its WCAG luminance is
+// past 0.19, where the two contrast the same.
+function paleColor(hex) {
+  const lin = c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  const [r, g, b] = channels(hex).map(lin);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.19;
 }
 
 // ---- dragging a habit to another place ----
@@ -666,9 +748,10 @@ let today = 0;
 let weeks = MAX_WEEKS;
 let look = lookOf({});  // state.look with the defaults put in
 let shownLang = '';  // the language the markup's words are in
-let shownTheme = ''; // the theme the swatches' colors are for
 let menuFor = 0;     // the habit whose ⋯ menu is open
 let editing = 0;     // the habit in the edit dialog, 0 for a new one
+let editColor = '';  // the color chosen in the edit dialog
+let pick = { h: 0, s: 0, v: 0 };  // editColor as the picker has it (keeping a grey's hue: hsvOf has none)
 let deleting = 0;
 let hover = null;    // { id, day } of the heatmap day under the mouse (id 0: the overview)
 let press = null;    // { card, pointerId, x, y }: a press on a habit card, a drag once it moves
@@ -687,21 +770,20 @@ function applyLanguage() {
   buildSwatches();
 }
 
-// A habit's color in the theme shown.
-const colorOf = i => (shownTheme === 'light' ? COLORS_LIGHT : COLORS)[i] || COLORS[0];
+// The edit dialog's swatches: PALETTE a hue at a time (the grid puts each in a column).
 function buildSwatches() {
-  $('swatches').innerHTML = COLORS.map((_, i) =>
-    `<label class="swatch" style="--c:${colorOf(i)}" title="${esc(tr('colors')[i])}"><input type="radio" name="color" value="${i}" aria-label="${esc(tr('colors')[i])}"><span></span></label>`).join('');
+  const names = tr('colors');
+  $('swatches').innerHTML = PALETTE.map((shades, hue) => shades.map(c => {
+    const label = esc(`${names[hue]} ${c}`);
+    return `<label class="swatch" style="--c:${c}" title="${label}"><input type="radio" name="color" value="${c}" aria-label="${label}"><span></span></label>`;
+  }).join('')).join('');
+  if (editColor) setEditColor(editColor);
 }
 
 // The look's theme, sizes (metrics) and spacing, on the page.
 function applyLook() {
   const theme = themeOf(look, state.uiTheme), m = metrics(look), root = document.documentElement;
   root.classList.toggle('light', theme === 'light');
-  if (theme !== shownTheme) {
-    shownTheme = theme;
-    buildSwatches();
-  }
   root.style.setProperty('--cell', `${m.cell}px`);
   root.style.setProperty('--gap', `${m.gap}px`);
   root.style.setProperty('--day7', `${m.day7}px`);
@@ -741,7 +823,8 @@ function statsHtml(h) {
 function cardHtml(h, frame) {
   const on = h.days.has(today);
   const cell = d => `<i class="cell${h.days.has(d) ? ' on' : ''}${d === today ? ' today' : ''}" data-d="${d}"></i>`;
-  return `<section class="card habit" data-id="${h.id}" style="--c:${colorOf(h.color)}">` +
+  const c = parseHex(h.color) || NEW_COLORS[0];
+  return `<section class="card habit" data-id="${h.id}" style="--c:${c};--on-c:var(${paleColor(c) ? '--ink-dark' : '--ink-light'})">` +
     `<div class="card-top"><button class="check${on ? ' on' : ''}" title="${esc(tr(on ? 'checkOn' : 'checkOff'))}">${CHECK_SVG}</button>` +
     `<div class="info"><div class="name">${esc(h.name || tr('unnamed'))}</div>${statsHtml(h)}</div>` +
     (look.history === 'week' ? weekHtml(cell) : '') +
@@ -923,14 +1006,69 @@ function openEdit(id) {
   $('edit-title').textContent = tr(id ? 'editTitle' : 'newTitle');
   $('edit-ok').textContent = tr(id ? 'save' : 'add');
   $('name-input').value = h ? h.name : '';
-  const color = h ? h.color : nextColor(state.habits.map(x => x.color));
-  document.querySelector(`#swatches input[value="${color}"]`).checked = true;
+  const color = h ? parseHex(h.color) || NEW_COLORS[0] : nextColor(state.habits.map(x => x.color));
+  setEditColor(color);
+  showPicker(!PALETTE.flat().includes(color));  // open for a color of the habit's own
   updateEditOk();
   $('edit-dlg').showModal();
   $('name-input').focus();
   $('name-input').select();
 }
-function updateEditOk() { $('edit-ok').disabled = !cleanName($('name-input').value); }
+// Add/Save is off without a name, or while the color code typed isn't one.
+function updateEditOk() { $('edit-ok').disabled = !cleanName($('name-input').value) || !parseHex($('hex-input').value); }
+
+// `hex` as the edit dialog's color: its swatch checked (none for a color of its own), the dot
+// beside the code, the code (not while it is typed: from 'hex') and the picker (keeping its own
+// hue and all while it is used: from 'picker').
+function setEditColor(hex, from = '') {
+  editColor = hex;
+  for (const r of document.querySelectorAll('#swatches input')) r.checked = r.value === hex;
+  $('color-now').style.setProperty('--c', hex);
+  if (from !== 'hex') {
+    $('hex-input').value = hex;
+    $('hex-input').setAttribute('aria-invalid', 'false');
+  }
+  if (from !== 'picker') {
+    const p = hsvOf(hex);
+    pick = !p.v ? { ...pick, v: 0 } : !p.s ? { ...p, h: pick.h } : p;  // black and greys have no hue
+  }
+  const picker = $('picker');
+  picker.style.setProperty('--hue', pick.h);
+  picker.style.setProperty('--c', hex);
+  $('sv-dot').style.left = `${pick.s * 100}%`;
+  $('sv-dot').style.top = `${(1 - pick.v) * 100}%`;
+  $('hue-dot').style.left = `${pick.h / 3.6}%`;
+  $('hue').setAttribute('aria-valuenow', Math.round(pick.h));
+}
+function showPicker(on) {
+  $('picker').hidden = !on;
+  $('custom-btn').setAttribute('aria-expanded', on);
+}
+// The picker's square (saturation across, value up) and hue bar: `point` takes where a press or
+// drag is (x, y: 0-1), `step` the arrow keys (dx, dy: 1, or 10 with Shift; up is +).
+const clamp01 = x => Math.min(1, Math.max(0, x));
+function pickerPart(el, point, step) {
+  const changed = () => setEditColor(hexOf(pick.h, pick.s, pick.v), 'picker');
+  const at = e => {
+    const r = el.getBoundingClientRect();
+    point(clamp01((e.clientX - r.left) / r.width), clamp01((e.clientY - r.top) / r.height));
+    changed();
+  };
+  el.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    el.setPointerCapture(e.pointerId);
+    at(e);
+  });
+  el.addEventListener('pointermove', e => { if (el.hasPointerCapture(e.pointerId)) at(e); });
+  el.addEventListener('keydown', e => {
+    const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+    if (!d) return;
+    e.preventDefault();
+    const n = e.shiftKey ? 10 : 1;
+    step(d[0] * n, d[1] * n);
+    changed();
+  });
+}
 
 function openDelete(id) {
   deleting = id;
@@ -1084,13 +1222,28 @@ $('m-delete').onclick = () => { const id = menuFor; closeMenu(); openDelete(id);
 $('add-btn').onclick = () => openEdit(0);
 $('empty-add').onclick = () => openEdit(0);
 $('name-input').addEventListener('input', updateEditOk);
+$('swatches').addEventListener('change', e => setEditColor(e.target.value));
+$('hex-input').addEventListener('input', () => {
+  const hex = parseHex($('hex-input').value);
+  $('hex-input').setAttribute('aria-invalid', String(!hex));
+  if (hex) setEditColor(hex, 'hex');
+  updateEditOk();
+});
+// Leaving it: the code as kept, written out. Not on change, which Enter fires before submitting.
+$('hex-input').addEventListener('blur', () => {
+  setEditColor(editColor);
+  updateEditOk();
+});
+$('custom-btn').onclick = () => showPicker($('picker').hidden);
+pickerPart($('sv'), (x, y) => { pick.s = x; pick.v = 1 - y; },
+  (dx, dy) => { pick.s = clamp01(pick.s + dx / 100); pick.v = clamp01(pick.v + dy / 100); });
+pickerPart($('hue'), x => { pick.h = 360 * x; }, (dx, dy) => { pick.h = 360 * clamp01((pick.h + dx + dy) / 360); });
 $('edit-cancel').onclick = () => $('edit-dlg').close();
 $('edit-form').addEventListener('submit', e => {
   e.preventDefault();
   const name = cleanName($('name-input').value);
-  if (!name) return;
-  const color = +document.querySelector('#swatches input:checked').value;
-  send(editing ? `edit:${editing},${color},${name}` : `add:${color},${name}`);
+  if (!name || !parseHex($('hex-input').value)) return;
+  send(editing ? `edit:${editing},${editColor},${name}` : `add:${editColor},${name}`);
   $('edit-dlg').close();
 });
 $('del-cancel').onclick = () => $('del-dlg').close();
